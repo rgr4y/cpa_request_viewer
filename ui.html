@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CLIProxyAPI 對話紀錄檢視器</title>
+<title>CLIProxyAPI Request Viewer</title>
+<script>try{var _t=localStorage.getItem('cli-proxy-theme');if(_t&&_t.indexOf('light')!==-1){document.documentElement.setAttribute('data-theme','light');}}catch(_){}</script>
 <style>
   :root {
     --bg-app: #0f141c;
@@ -252,7 +253,7 @@
     border-radius: 8px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 6px;
     min-width: 0;
   }
@@ -264,9 +265,14 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    flex: 1;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .day-group-meta {
+    margin-left: auto;
     font-size: 11px;
     font-weight: 600;
     color: var(--text-muted);
@@ -841,14 +847,52 @@
     z-index: 10;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   }
+  .boot-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: var(--bg-app);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    transition: opacity 0.22s ease, visibility 0.22s ease;
+  }
+  .boot-mask.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .boot-spinner {
+    width: 30px;
+    height: 30px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: bootSpin 0.75s linear infinite;
+  }
+  .boot-mask-label {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  @keyframes bootSpin {
+    to { transform: rotate(360deg); }
+  }
 </style>
 </head>
 <body>
 
+<div id="bootMask" class="boot-mask" aria-busy="true" aria-live="polite">
+  <div class="boot-spinner"></div>
+  <div id="bootMaskLabel" class="boot-mask-label"></div>
+</div>
+
 <div id="authBar" class="auth-bar">
-  <span id="authPromptLabel">🔑 請輸入 CLIProxyAPI 管理金鑰（Management Key）以讀取日誌：</span>
-  <input id="mgmtKeyInput" type="text" style="-webkit-text-security:disc;" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" placeholder="輸入管理金鑰...">
-  <button class="btn active" id="saveKeyBtn" type="button">連線並記住</button>
+  <span id="authPromptLabel"></span>
+  <input id="mgmtKeyInput" type="text" style="-webkit-text-security:disc;" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" placeholder="">
+  <button class="btn active" id="saveKeyBtn" type="button"></button>
 </div>
 
 <div class="layout">
@@ -856,66 +900,61 @@
     <div class="toolbar">
       <div class="toolbar-top">
         <div class="toolbar-title">
-          <span id="appTitleLabel">💬 對話紀錄檢視</span>
+          <span id="appTitleLabel"></span>
           <span id="totalBadge" class="count-pill">0</span>
         </div>
         <div style="display:flex;gap:4px;">
-          <button id="toggleDaysBtn" class="btn" type="button" title="全部展開或收合各日期分組">📂 全開</button>
-          <button id="autoBtn" class="btn active" type="button" title="WebSocket 雙向即時推送連線狀態（點擊可暫停/恢復即時補進）">🟡 連線中</button>
-          <button id="refreshBtn" class="btn" type="button" title="立即重新同步">↻</button>
+          <button id="autoBtn" class="btn active" type="button"></button>
+          <button id="refreshBtn" class="btn" type="button">↻</button>
         </div>
       </div>
-      <div class="mode-switch" role="tablist" aria-label="檢視模式切換">
-        <button id="mergeModeBtn" class="mode-tab active" type="button">💬 合併自動步驟</button>
-        <button id="rawModeBtn" class="mode-tab" type="button">📄 逐筆紀錄</button>
-      </div>
-      <input id="searchInput" class="search-input" type="search" name="cpa_rv_filter_query" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" data-form-type="other" readonly placeholder="搜尋提問、回覆內容、來源 IP、Request ID...">
+      <input id="searchInput" class="search-input" type="search" name="cpa_rv_filter_query" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" data-form-type="other" readonly placeholder="">
       <div class="filters-row">
         <select id="keyFilter" class="select-input" aria-label="Filter API Key">
-          <option value="all">全部 API Key</option>
+          <option value="all"></option>
         </select>
         <select id="modelFilter" class="select-input" aria-label="Filter Model">
-          <option value="all">全部模型</option>
+          <option value="all"></option>
         </select>
         <select id="statusFilter" class="select-input" aria-label="Filter Status">
-          <option id="statusOptAll" value="all">全部</option>
-          <option id="statusOptOk" value="ok">成功</option>
-          <option id="statusOptErr" value="error">錯誤</option>
+          <option id="statusOptAll" value="all"></option>
+          <option id="statusOptOk" value="ok"></option>
+          <option id="statusOptErr" value="error"></option>
         </select>
       </div>
       <details id="quotaBox" class="quota-box">
-        <summary id="quotaBoxSummary" title="點擊展開 5 小時與 7 天週額度推估明細與基準校準">
+        <summary id="quotaBoxSummary">
           <div class="quota-bars-mini">
             <div class="q-mini-col">
-              <div class="q-mini-top"><span id="q5hLabel">⏱ 5 小時推估</span><strong id="q5hPct">--%</strong></div>
+              <div class="q-mini-top"><span id="q5hLabel"></span><strong id="q5hPct">--%</strong></div>
               <div class="q-track"><div id="q5hBar" class="q-fill" style="width:0%"></div></div>
             </div>
             <div class="q-mini-col">
-              <div class="q-mini-top"><span id="q7dLabel">📅 週額度推估</span><strong id="q7dPct">--%</strong></div>
+              <div class="q-mini-top"><span id="q7dLabel"></span><strong id="q7dPct">--%</strong></div>
               <div class="q-track"><div id="q7dBar" class="q-fill" style="width:0%"></div></div>
             </div>
           </div>
         </summary>
-        <div id="quotaDetailBody" class="quota-detail-body">計算中...</div>
+        <div id="quotaDetailBody" class="quota-detail-body"></div>
       </details>
     </div>
     <div id="reqList" class="req-list">
-      <div class="empty-state" id="listLoadingState">載入中...</div>
+      <div class="empty-state" id="listLoadingState"></div>
     </div>
   </aside>
 
   <main id="detailPane" class="detail-pane">
-    <div class="empty-state" id="detailEmptyState">👈 請從左側點選任一筆 API 請求，即可直接閱讀對話內容與模型回覆</div>
+    <div class="empty-state" id="detailEmptyState"></div>
   </main>
 </div>
 
 <dialog id="rawDialog" class="raw-modal">
   <div class="raw-modal-inner">
     <div class="detail-header">
-      <strong id="rawDialogTitle">原始日誌內容</strong>
+      <strong id="rawDialogTitle"></strong>
       <div style="display:flex;gap:8px;">
-        <button id="loadFullRawBtn" class="btn" type="button">載入完整檔案</button>
-        <button id="closeRawBtn" class="btn active" type="button">關閉 (Esc)</button>
+        <button id="loadFullRawBtn" class="btn" type="button"></button>
+        <button id="closeRawBtn" class="btn active" type="button"></button>
       </div>
     </div>
     <pre id="rawPre" class="raw-pre"></pre>
@@ -1414,20 +1453,17 @@
     setTxt('q7dLabel', 'q7dLabel');
     setTxt('loadFullRawBtn', 'loadFullRaw');
     setTxt('closeRawBtn', 'closeEsc');
+    setTxt('bootMaskLabel', 'loading');
+    const qBody = document.getElementById('quotaDetailBody');
+    if (qBody && !lastQuotaData) qBody.textContent = t('qComputing');
     const mgmtIn = document.getElementById('mgmtKeyInput');
     if (mgmtIn) mgmtIn.placeholder = t('authPlaceholder');
     const sIn = document.getElementById('searchInput');
     if (sIn) sIn.placeholder = t('searchPlaceholder');
-    const tDays = document.getElementById('toggleDaysBtn');
-    if (tDays) tDays.title = t('toggleDaysTitle');
     const aBtn = document.getElementById('autoBtn');
     if (aBtn) aBtn.title = t('wsTitle');
     const rBtn = document.getElementById('refreshBtn');
     if (rBtn) rBtn.title = t('refreshTitle');
-    const mBtn = document.getElementById('mergeModeBtn');
-    if (mBtn) mBtn.title = t('modeMergedTitle');
-    const rawBtn = document.getElementById('rawModeBtn');
-    if (rawBtn) rawBtn.title = t('modeRawTitle');
     const qSum = document.getElementById('quotaBoxSummary');
     if (qSum) qSum.title = t('qBoxTitle');
     const emptyDet = document.getElementById('detailEmptyState');
@@ -1525,6 +1561,18 @@
     if (e.key === 'Enter') document.getElementById('saveKeyBtn').click();
   });
 
+  const bootMaskEl = document.getElementById('bootMask');
+  let bootDone = false;
+  function dismissBootMask() {
+    if (bootDone) return;
+    bootDone = true;
+    if (bootMaskEl) {
+      bootMaskEl.classList.add('hidden');
+      bootMaskEl.setAttribute('aria-busy', 'false');
+    }
+  }
+  setTimeout(dismissBootMask, 10000);
+
   async function apiRequest(method, path, params = {}) {
     if (!mgmtKey) mgmtKey = getManagementKey();
     const qs = new URLSearchParams(params).toString();
@@ -1535,6 +1583,7 @@
     });
     if (res.status === 401 || res.status === 403) {
       authBar.classList.add('visible');
+      dismissBootMask();
       throw new Error(t('authError401'));
     }
     authBar.classList.remove('visible');
@@ -1796,20 +1845,7 @@
   const openDays = new Map();
   let initializedDays = false;
 
-  const toggleDaysBtn = document.getElementById('toggleDaysBtn');
-  toggleDaysBtn.addEventListener('click', () => {
-    const groups = Array.from(reqListEl.querySelectorAll('details.day-group'));
-    if (groups.length === 0) return;
-    const allOpen = groups.every(g => g.open);
-    const nextState = !allOpen;
-    groups.forEach(g => {
-      g.open = nextState;
-      if (g.dataset.day) openDays.set(g.dataset.day, nextState);
-    });
-    toggleDaysBtn.textContent = nextState ? t('collapseAll') : t('expandAll');
-  });
-
-  let viewMode = 'merged'; // 'merged' (default) or 'raw'
+  const viewMode = 'merged';
   let selectedSessionId = '';
   let currentRawModalLogId = '';
   let currentItems = [];
@@ -1825,11 +1861,9 @@
   const unreadNewIds = new Set();
   const unreadNewSessions = new Set();
 
-  const mergeModeBtn = document.getElementById('mergeModeBtn');
-  const rawModeBtn = document.getElementById('rawModeBtn');
-
   let wsConn = null;
   let wsReady = false;
+  let wsConnecting = true;
   let wsPingTimer = null;
   let wsReconnectTimer = null;
   let wsFallbackPollTimer = null;
@@ -1837,36 +1871,8 @@
   const pendingDetailReqs = new Map();
 
   function updateModeTabCounts() {
-    mergeModeBtn.textContent = t('modeMerged', { n: sessionTotalCount });
-    rawModeBtn.textContent = t('modeRaw', { n: rawTotalCount });
-    mergeModeBtn.classList.toggle('active', viewMode === 'merged');
-    rawModeBtn.classList.toggle('active', viewMode === 'raw');
-    totalBadgeEl.textContent = viewMode === 'merged' ? sessionTotalCount : rawTotalCount;
+    totalBadgeEl.textContent = sessionTotalCount;
   }
-
-  function setViewMode(nextMode) {
-    if (nextMode === viewMode) return;
-    viewMode = nextMode;
-    updateModeTabCounts();
-    renderSidebarFromMemory(false);
-    if (viewMode === 'merged') {
-      let targetSid = selectedSessionId;
-      if (selectedId) {
-        const hit = currentSessions.find(s => (s.logIds || []).includes(selectedId));
-        if (hit) targetSid = hit.sessionId;
-      }
-      if (!targetSid && currentSessions.length > 0) targetSid = currentSessions[0].sessionId;
-      if (targetSid) selectSession(targetSid);
-    } else {
-      let targetId = selectedId;
-      if (activeSessionDetail?.latestLogId) targetId = activeSessionDetail.latestLogId;
-      if (!targetId && currentItems.length > 0) targetId = currentItems[0].id;
-      if (targetId) selectLog(targetId);
-    }
-  }
-
-  mergeModeBtn.addEventListener('click', () => setViewMode('merged'));
-  rawModeBtn.addEventListener('click', () => setViewMode('raw'));
 
   function currentFilterObj() {
     return {
@@ -2161,7 +2167,8 @@
     const unitWord = viewMode === 'merged' ? t('unitTask') : t('unitReq');
 
     if (sourceList.length === 0) {
-      reqListEl.innerHTML = `<div class="empty-state">${escapeHTML(viewMode === 'merged' ? t('emptyTasks') : t('emptyLogs'))}</div>`;
+      reqListEl.innerHTML = `<div class="empty-state">${escapeHTML(t('emptyTasks'))}</div>`;
+      dismissBootMask();
       return;
     }
 
@@ -2216,29 +2223,16 @@
         if (det.dataset.day && activeSearch === '') {
           openDays.set(det.dataset.day, det.open);
         }
-        const allGroups = Array.from(reqListEl.querySelectorAll('details.day-group'));
-        const allOpen = allGroups.length > 0 && allGroups.every(x => x.open);
-        toggleDaysBtn.textContent = allOpen ? t('collapseAll') : t('expandAll');
       });
     });
 
-    const allGroupsNow = Array.from(reqListEl.querySelectorAll('details.day-group'));
-    toggleDaysBtn.textContent = (allGroupsNow.length > 0 && allGroupsNow.every(x => x.open)) ? t('collapseAll') : t('expandAll');
-
-    if (viewMode === 'merged') {
-      reqListEl.querySelectorAll('.req-item[data-session-id]').forEach(el => {
-        el.addEventListener('click', () => selectSession(el.dataset.sessionId));
-      });
-      if (autoSelectFirst && !selectedSessionId && currentSessions.length > 0) {
-        selectSession(currentSessions[0].sessionId);
-      }
+    reqListEl.querySelectorAll('.req-item[data-session-id]').forEach(el => {
+      el.addEventListener('click', () => selectSession(el.dataset.sessionId));
+    });
+    if (autoSelectFirst && !selectedSessionId && currentSessions.length > 0) {
+      selectSession(currentSessions[0].sessionId);
     } else {
-      reqListEl.querySelectorAll('.req-item[data-id]').forEach(el => {
-        el.addEventListener('click', () => selectLog(el.dataset.id));
-      });
-      if (autoSelectFirst && !selectedId && currentItems.length > 0) {
-        selectLog(currentItems[0].id);
-      }
+      dismissBootMask();
     }
   }
 
@@ -2269,6 +2263,7 @@
       renderListData(data, autoSelectFirst);
     } catch (err) {
       reqListEl.innerHTML = `<div class="empty-state" style="color:var(--err)">${escapeHTML(err.message)}</div>`;
+      dismissBootMask();
     }
   }
 
@@ -2687,6 +2682,8 @@
       document.getElementById('loadAllTurnsBtn')?.addEventListener('click', () => prependOlderSlice(renderedStartIdx));
     } catch (err) {
       detailPaneEl.innerHTML = `<div class="empty-state" style="color:var(--err)">${escapeHTML(t('loadFail') + err.message)}</div>`;
+    } finally {
+      dismissBootMask();
     }
   }
 
@@ -2975,6 +2972,9 @@
     } else if (wsReady) {
       autoBtn.textContent = t('wsLive');
       autoBtn.classList.add('active');
+    } else if (wsConnecting) {
+      autoBtn.textContent = t('wsConnecting');
+      autoBtn.classList.add('active');
     } else {
       autoBtn.textContent = t('wsFallback');
       autoBtn.classList.add('active');
@@ -3039,6 +3039,8 @@
       wsConn = null;
     }
     wsReady = false;
+    wsConnecting = true;
+    updateWSBadge();
 
     try {
       const tkRes = await apiRequest('POST', 'ws-ticket');
@@ -3058,6 +3060,7 @@
       }
 
       if (!sock) {
+        wsConnecting = false;
         updateWSBadge();
         await fetchListHTTP(true);
         startFallbackPolling();
@@ -3066,6 +3069,7 @@
 
       wsConn = sock;
       wsReady = true;
+      wsConnecting = false;
       stopFallbackPolling();
       updateWSBadge();
 
@@ -3111,6 +3115,7 @@
 
       sock.send(JSON.stringify({ type: 'subscribe', filter: currentFilterObj() }));
     } catch (err) {
+      wsConnecting = false;
       updateWSBadge();
       fetchListHTTP(true);
       startFallbackPolling();
@@ -3124,6 +3129,7 @@
 
   applyStaticI18n();
   updateModeTabCounts();
+  updateWSBadge();
   connectWebSocket();
 })();
 </script>

@@ -84,14 +84,22 @@ func TestPluginRPCMethods(t *testing.T) {
 	if !strings.Contains(uiHTML, "grid-template-columns: minmax(0, 1fr)") || !strings.Contains(uiHTML, "overflow-wrap: anywhere") {
 		t.Errorf("sidebar cards and req-slot grid must constrain horizontal min-content width to prevent card overflow")
 	}
-	if !strings.Contains(uiHTML, `id="mergeModeBtn"`) || !strings.Contains(uiHTML, "safety-inline") || !strings.Contains(uiHTML, "get_session") || !strings.Contains(uiHTML, "unreadNewSessions") {
-		t.Errorf("UI must support merged session mode toggle, inline safety check folding, get_session WS RPC, and session unread badges")
+	if !strings.Contains(uiHTML, "const viewMode = 'merged'") || !strings.Contains(uiHTML, "safety-inline") || !strings.Contains(uiHTML, "get_session") || !strings.Contains(uiHTML, "unreadNewSessions") {
+		t.Errorf("UI must default to merged session mode, inline safety check folding, get_session WS RPC, and session unread badges")
 	}
 	if !strings.Contains(uiHTML, "cli-proxy-language") || !strings.Contains(uiHTML, `'zh-CN'`) || !strings.Contains(uiHTML, `'zh-TW'`) {
 		t.Errorf("UI must support en / zh-TW / zh-CN i18n synced with cli-proxy-language")
 	}
 	if strings.Contains(uiHTML, `id="langBtn"`) || strings.Contains(uiHTML, "cpa-rv-lang") {
 		t.Errorf("UI must follow CLIProxyAPI system language without an independent language switcher")
+	}
+	if !strings.Contains(uiHTML, `id="bootMask"`) {
+		t.Errorf("UI must include boot loading mask")
+	}
+	for _, removedID := range []string{`id="toggleDaysBtn"`, `id="mergeModeBtn"`, `id="rawModeBtn"`} {
+		if strings.Contains(uiHTML, removedID) {
+			t.Errorf("UI must not include removed control %s", removedID)
+		}
 	}
 
 	// 4. management.handle /logs & /detail
