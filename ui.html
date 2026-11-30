@@ -1354,18 +1354,35 @@
 
   function normalizeLang(raw) {
     if (!raw) return '';
-    const v = String(raw).replace(/["']/g, '').trim().toLowerCase();
+    let candidate = raw;
+    if (typeof candidate === 'string') {
+      const trimmed = candidate.trim();
+      if (trimmed.startsWith('{') || trimmed.startsWith('"')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (typeof parsed === 'string') {
+            candidate = parsed;
+          } else if (parsed && typeof parsed === 'object') {
+            candidate = parsed?.state?.language || parsed?.language || parsed?.lang || '';
+          }
+        } catch (_) {}
+      }
+    }
+    const v = String(candidate || '').replace(/["']/g, '').trim().toLowerCase();
     if (!v) return '';
     if (v.startsWith('zh-tw') || v.startsWith('zh-hk') || v.startsWith('zh-hant')) return 'zh-TW';
     if (v.startsWith('zh')) return 'zh-CN';
-    if (v.startsWith('en')) return 'en';
-    return '';
+    return 'en';
   }
 
   function detectSystemLang() {
     try {
       const cpaLang = normalizeLang(localStorage.getItem('cli-proxy-language'));
       if (cpaLang) return cpaLang;
+    } catch (_) {}
+    try {
+      const parentLang = normalizeLang(window.parent?.document?.documentElement?.lang);
+      if (parentLang) return parentLang;
     } catch (_) {}
     return normalizeLang(navigator.language) || 'en';
   }
@@ -1441,7 +1458,7 @@
   });
   setInterval(() => {
     if (!document.hidden) { syncTheme(); syncSystemLang(); }
-  }, 1500);
+  }, 600);
 
   // Auto-read Management Key from same-origin CPA Management Center localStorage ('cli-proxy-auth')
   function deobfuscateCPAMC(val) {
