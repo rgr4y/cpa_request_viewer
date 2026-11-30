@@ -846,7 +846,7 @@
 <body>
 
 <div id="authBar" class="auth-bar">
-  <span>🔑 請輸入 CLIProxyAPI 管理金鑰（Management Key）以讀取日誌：</span>
+  <span id="authPromptLabel">🔑 請輸入 CLIProxyAPI 管理金鑰（Management Key）以讀取日誌：</span>
   <input id="mgmtKeyInput" type="text" style="-webkit-text-security:disc;" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" placeholder="輸入管理金鑰...">
   <button class="btn active" id="saveKeyBtn" type="button">連線並記住</button>
 </div>
@@ -856,42 +856,43 @@
     <div class="toolbar">
       <div class="toolbar-top">
         <div class="toolbar-title">
-          <span>💬 對話紀錄檢視</span>
+          <span id="appTitleLabel">💬 對話紀錄檢視</span>
           <span id="totalBadge" class="count-pill">0</span>
         </div>
-        <div style="display:flex;gap:5px;">
+        <div style="display:flex;gap:4px;">
+          <button id="langBtn" class="btn" type="button" title="Switch language / 切換語言" style="padding:5px 7px;">🌐</button>
           <button id="toggleDaysBtn" class="btn" type="button" title="全部展開或收合各日期分組">📂 全開</button>
           <button id="autoBtn" class="btn active" type="button" title="WebSocket 雙向即時推送連線狀態（點擊可暫停/恢復即時補進）">🟡 連線中</button>
           <button id="refreshBtn" class="btn" type="button" title="立即重新同步">↻</button>
         </div>
       </div>
       <div class="mode-switch" role="tablist" aria-label="檢視模式切換">
-        <button id="mergeModeBtn" class="mode-tab active" type="button" title="將同一個對話視窗的連續提問、工具步驟與安全審查合併為單一接續對話框">💬 合併任務對話</button>
-        <button id="rawModeBtn" class="mode-tab" type="button" title="切換回原本逐筆獨立 HTTP API 請求列表">📄 逐筆原始請求</button>
+        <button id="mergeModeBtn" class="mode-tab active" type="button">💬 合併自動步驟</button>
+        <button id="rawModeBtn" class="mode-tab" type="button">📄 逐筆紀錄</button>
       </div>
       <input id="searchInput" class="search-input" type="search" name="cpa_rv_filter_query" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" data-form-type="other" readonly placeholder="搜尋提問、回覆內容、來源 IP、Request ID...">
       <div class="filters-row">
-        <select id="keyFilter" class="select-input" aria-label="篩選 API Key">
+        <select id="keyFilter" class="select-input" aria-label="Filter API Key">
           <option value="all">全部 API Key</option>
         </select>
-        <select id="modelFilter" class="select-input" aria-label="篩選模型">
+        <select id="modelFilter" class="select-input" aria-label="Filter Model">
           <option value="all">全部模型</option>
         </select>
-        <select id="statusFilter" class="select-input" aria-label="篩選狀態">
-          <option value="all">全部</option>
-          <option value="ok">成功</option>
-          <option value="error">錯誤</option>
+        <select id="statusFilter" class="select-input" aria-label="Filter Status">
+          <option id="statusOptAll" value="all">全部</option>
+          <option id="statusOptOk" value="ok">成功</option>
+          <option id="statusOptErr" value="error">錯誤</option>
         </select>
       </div>
       <details id="quotaBox" class="quota-box">
-        <summary title="點擊展開 5 小時與 7 天週額度推估明細與基準校準">
+        <summary id="quotaBoxSummary" title="點擊展開 5 小時與 7 天週額度推估明細與基準校準">
           <div class="quota-bars-mini">
             <div class="q-mini-col">
-              <div class="q-mini-top"><span>⏱ 5 小時推估</span><strong id="q5hPct">--%</strong></div>
+              <div class="q-mini-top"><span id="q5hLabel">⏱ 5 小時推估</span><strong id="q5hPct">--%</strong></div>
               <div class="q-track"><div id="q5hBar" class="q-fill" style="width:0%"></div></div>
             </div>
             <div class="q-mini-col">
-              <div class="q-mini-top"><span>📅 週額度推估</span><strong id="q7dPct">--%</strong></div>
+              <div class="q-mini-top"><span id="q7dLabel">📅 週額度推估</span><strong id="q7dPct">--%</strong></div>
               <div class="q-track"><div id="q7dBar" class="q-fill" style="width:0%"></div></div>
             </div>
           </div>
@@ -900,12 +901,12 @@
       </details>
     </div>
     <div id="reqList" class="req-list">
-      <div class="empty-state">載入中...</div>
+      <div class="empty-state" id="listLoadingState">載入中...</div>
     </div>
   </aside>
 
   <main id="detailPane" class="detail-pane">
-    <div class="empty-state">👈 請從左側點選任一筆 API 請求，即可直接閱讀對話內容與模型回覆</div>
+    <div class="empty-state" id="detailEmptyState">👈 請從左側點選任一筆 API 請求，即可直接閱讀對話內容與模型回覆</div>
   </main>
 </div>
 
@@ -939,7 +940,508 @@
     } catch (_) {}
   }
   syncTheme();
-  window.addEventListener('storage', syncTheme);
+
+  // i18n dictionary synced with CPA Management Center (cli-proxy-language) & browser locale
+  const I18N = {
+    'en': {
+      langShort: 'EN',
+      pageTitle: 'CLIProxyAPI Request Viewer',
+      appTitle: '💬 Request Viewer',
+      authPrompt: '🔑 Enter CLIProxyAPI Management Key to read logs:',
+      authPlaceholder: 'Enter management key...',
+      authSave: 'Connect & Save',
+      authError401: 'Management key authentication required (401)',
+      expandAll: '📂 Expand',
+      collapseAll: '📁 Collapse',
+      toggleDaysTitle: 'Expand or collapse all date groups',
+      wsConnecting: '🟡 Connecting',
+      wsLive: '🟢 Live (WS)',
+      wsFallback: '🟡 HTTP Poll',
+      wsPaused: '⏸ Paused',
+      wsTitle: 'WebSocket live push status (click to pause/resume)',
+      refreshTitle: 'Sync now',
+      modeMerged: '💬 Merged ({n})',
+      modeRaw: '📄 Raw ({n})',
+      modeMergedTitle: 'One card per manual user prompt; auto tool/system/safety steps merged inline',
+      modeRawTitle: 'Show every individual HTTP API request',
+      searchPlaceholder: 'Search prompts, responses, client IP, Request ID...',
+      allKeys: 'All API Keys',
+      allModels: 'All Models',
+      statusAll: 'All',
+      statusOk: 'OK',
+      statusErr: 'Error',
+      q5hLabel: '⏱ 5h Est.',
+      q7dLabel: '📅 7d Est.',
+      qBoxTitle: 'Expand 5-hour and 7-day weighted quota estimation details',
+      qComputing: 'Calculating...',
+      q5hWindow: 'Last 5 Hours',
+      q7dWindow: 'Last 7 Days',
+      qOkReqs: '{n} OK',
+      qInOut: 'In {in} / Think+Out {out}',
+      qByAccTitle: 'Per-Account Breakdown:',
+      qAccRow: '5h: <strong>~{p5}%</strong> ({r5}) · 7d: <strong>~{p7}%</strong> ({r7})',
+      qPlanLabel: 'Baseline:',
+      qNote: 'Estimated from logged model & cache weights (recalculates with API Key / Model filters; traffic without request-log enabled is excluded).',
+      preset_auto_pro: 'Auto (Accounts × Pro)',
+      preset_pro_1: '1× Google AI Pro',
+      preset_pro_2: '2× Google AI Pro Pool',
+      preset_ultra_1: '1× Google AI Ultra',
+      preset_ultra_2: '2× Google AI Ultra Pool',
+      loading: 'Loading...',
+      selectPrompt: '👈 Select a conversation on the left to inspect prompts, tool calls, and responses',
+      emptyTasks: 'No matching conversation tasks',
+      emptyLogs: 'No matching request logs',
+      today: 'Today',
+      yesterday: 'Yesterday',
+      otherDate: 'Other Dates',
+      weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      secAgo: '{n}s ago',
+      minAgo: '{n}m ago',
+      hourAgo: '{n}h ago',
+      unitTask: 'tasks',
+      unitReq: 'reqs',
+      genLabel: ' · Out {n}',
+      stepsBadge: '🔗 {n} steps',
+      stepsBadgeTitle: 'Includes 1 manual prompt and {a} automated continuation steps',
+      safetyBadge: '🛡️ Safety',
+      safetyCountTitle: 'Includes {n} automated safety checks folded in timeline',
+      originPrefix: '📌 Start: ',
+      ctxOutMeta: 'Ctx {c} · Out {o}',
+      outMeta: 'Out {o}',
+      noPreview: '(Tool step / no text preview)',
+      noText: '(No text content)',
+      copyCode: 'Copy Code',
+      copiedShort: '✓ Copied',
+      copyMd: '📋 Copy Markdown',
+      copiedMd: '✓ Copied Markdown',
+      toggleRaw: '</> Raw',
+      togglePreview: '👁️ Preview',
+      toggleRawTitle: 'Toggle Markdown preview / raw source',
+      loadingTimeline: 'Building conversation timeline...',
+      loadingDetail: 'Parsing request log...',
+      loadFail: 'Failed to load: ',
+      chipSteps: 'Steps:',
+      chipStepsVal: '{n} reqs',
+      chipStepsRater: ' · 🛡️ {n} checks',
+      chipTime: 'Time:',
+      chipIP: 'Client IP:',
+      ipUnknown: 'Local/Unknown',
+      chipModel: 'Model:',
+      chipAcc: 'Account:',
+      chipTotalDur: 'Total Dur:',
+      chipDur: 'Duration:',
+      chipCtxOut: 'Ctx / Out:',
+      chipTokens: 'Tokens:',
+      chipTokensVal: 'In {i} / Think {th} / Out {o}',
+      jumpLatest: '⬇️ Latest Reply',
+      openRaw: '📄 Raw Log',
+      olderTurnsInfo: '{n} earlier timeline steps hidden',
+      loadMore100: '📜 Load Previous 100',
+      expandAllTurns: 'Expand All',
+      priorHistSummary: '📜 Prior Conversation Context ({n} earlier turns)',
+      loadEarlierPrior: '📜 Load Earlier {n} Turns',
+      sysAndToolsSummary: '⚙️ System Prompt & Declared Tools ({n} tools)',
+      sysAndToolsFullSummary: '⚙️ System Prompt, HTTP Headers & Tools ({n} tools)',
+      availTools: 'Declared Tools:',
+      sysInstruction: 'System Instruction ({n} chars)',
+      userPromptTitle: '👤 User Prompt',
+      reqInputTitle: '👤 Request Input (Current Turn)',
+      originBanner: '📌 Origin Task Prompt:',
+      autoToolHint: '(Automated agent turn returning tool execution output to model)',
+      modelReplyTitle: '🤖 Model Response',
+      modelToolTitle: '🤖 Model Reasoning & Tool Call',
+      thinkingTitle: '💭 Thinking ({n} chars)',
+      thinkingTokTitle: '💭 Model Thinking ({n} tokens)',
+      metaTitle: '📎 Attached Metadata',
+      toolCallTitle: '🔧 Tool Call: ',
+      toolResultTitle: '📥 Tool Output: ',
+      toolResultFold: '📥 Tool Output Returned: {names} ({n} items · click to expand)',
+      ctxSummaryFold: '🗜️ Context Summary ({n} chars · click to expand)',
+      sysMsgFold: '🔔 System Forwarded Message: {snippet} (click to expand)',
+      safetyPassTwo: '🛡️ Safety Check Passed (2-stage {s1}sev:0 · {dur})',
+      safetyPassFast: '🛡️ Safety Check Passed (pre-filter sev:0 · {dur})',
+      safetyFlagged: '🛡️ Safety Check Flagged (severity: {sev} · {n} checks · click to expand)',
+      safetyLog: '🛡️ Safety Check ({n} checks · {dur})',
+      safetyStage: 'Stage {n}:',
+      safetyStageMeta: 'In {i} / Out {o}',
+      errRetryTitle: '❌ Failed / Retried Request (HTTP {st} · {m})',
+      errDefaultNote: 'Connection interrupted or empty response (auto-retried)',
+      errMsgTitle: '❌ Error Message (HTTP {st})',
+      histTurnUser: '👤 User (#{n})',
+      histTurnTool: '🔧 Tool Output (#{n})',
+      histTurnModel: '🤖 Model (#{n})',
+      histAccSummary: '📜 Previous Multi-Turn History ({n} turns)',
+      liveNewToast: '⬇️ New continuation step appended (click to scroll)',
+      rawModalTitle: 'Raw Log: {id}.log',
+      rawModalDefault: 'Raw Log Content',
+      loadFullRaw: 'Load Full File',
+      closeEsc: 'Close (Esc)',
+      readFail: 'Read failed: ',
+      unlabeledAcc: 'Unlabeled Account'
+    },
+    'zh-TW': {
+      langShort: '繁',
+      pageTitle: 'CLIProxyAPI 對話紀錄檢視',
+      appTitle: '💬 對話紀錄檢視',
+      authPrompt: '🔑 請輸入 CLIProxyAPI 管理金鑰（Management Key）以讀取日誌：',
+      authPlaceholder: '輸入管理金鑰...',
+      authSave: '連線並記住',
+      authError401: '需要管理金鑰驗證 (401)',
+      expandAll: '📂 全開',
+      collapseAll: '📁 全收',
+      toggleDaysTitle: '全部展開或收合各日期分組',
+      wsConnecting: '🟡 連線中',
+      wsLive: '🟢 即時 (WS)',
+      wsFallback: '🟡 HTTP 備援',
+      wsPaused: '⏸ 已暫停',
+      wsTitle: 'WebSocket 雙向即時推送連線狀態（點擊可暫停/恢復即時補進）',
+      refreshTitle: '立即重新同步',
+      modeMerged: '💬 合併自動步驟 ({n})',
+      modeRaw: '📄 逐筆紀錄 ({n})',
+      modeMergedTitle: '每次手動對話發送獨立一張卡片，自動觸發的工具執行、安全審查與系統轉發訊息合併於同一卡片',
+      modeRawTitle: '切換回原本逐筆獨立 HTTP API 請求列表',
+      searchPlaceholder: '搜尋提問、回覆內容、來源 IP、Request ID...',
+      allKeys: '全部 API Key',
+      allModels: '全部模型',
+      statusAll: '全部',
+      statusOk: '成功',
+      statusErr: '錯誤',
+      q5hLabel: '⏱ 5 小時推估',
+      q7dLabel: '📅 週額度推估',
+      qBoxTitle: '點擊展開 5 小時與 7 天週額度推估明細與基準校準',
+      qComputing: '計算中...',
+      q5hWindow: '近 5 小時',
+      q7dWindow: '近 7 天週累計',
+      qOkReqs: '{n} 筆成功',
+      qInOut: '輸入 {in} / 思考+輸出 {out}',
+      qByAccTitle: '各轉發帳號分攤明細：',
+      qAccRow: '5h: <strong>~{p5}%</strong> ({r5}筆) · 週: <strong>~{p7}%</strong> ({r7}筆)',
+      qPlanLabel: '推估基準：',
+      qNote: '註：依現有日誌之模型權重與快取折抵權重推估（會隨上方 API Key / 模型篩選即時重算；未開啟 request-log 前或非經此代理之消耗不計入）。',
+      preset_auto_pro: '自動 (帳號數 × Pro 基準)',
+      preset_pro_1: '單帳號 Google AI Pro',
+      preset_pro_2: '雙帳號 Google AI Pro 池',
+      preset_ultra_1: '單帳號 Google AI Ultra',
+      preset_ultra_2: '雙帳號 Google AI Ultra 池',
+      loading: '載入中...',
+      selectPrompt: '👈 請從左側點選任一筆 API 請求，即可直接閱讀對話內容與模型回覆',
+      emptyTasks: '目前沒有符合條件的對話任務',
+      emptyLogs: '目前沒有符合條件的請求紀錄',
+      today: '今天',
+      yesterday: '昨天',
+      otherDate: '其他日期',
+      weekdays: ['週日', '週一', '週二', '週三', '週四', '週五', '週六'],
+      secAgo: '{n}秒前',
+      minAgo: '{n}分鐘前',
+      hourAgo: '{n}小時前',
+      unitTask: '則',
+      unitReq: '筆',
+      genLabel: ' · 產出 {n}',
+      stepsBadge: '🔗 {n} 步執行',
+      stepsBadgeTitle: '包含 1 次手動提問與 {a} 次系統/工具自動接續步驟',
+      safetyBadge: '🛡️ 安全審查',
+      safetyCountTitle: '此對話包含 {n} 次自動安全審查（已收折於時間軸內）',
+      originPrefix: '📌 起點：',
+      ctxOutMeta: '脈絡 {c} · 產出 {o}',
+      outMeta: '產出 {o}',
+      noPreview: '(工具執行步驟 / 無文字預覽)',
+      noText: '（無文字內容）',
+      copyCode: '複製程式碼',
+      copiedShort: '✓ 已複製',
+      copyMd: '📋 複製純 Markdown',
+      copiedMd: '✓ 已複製 Markdown',
+      toggleRaw: '</> 原始碼',
+      togglePreview: '👁️ 渲染預覽',
+      toggleRawTitle: '切換 Markdown 渲染 / 純文字原始碼',
+      loadingTimeline: '合併解析任務對話時間軸中...',
+      loadingDetail: '解析對話紀錄中...',
+      loadFail: '載入失敗：',
+      chipSteps: '執行步數:',
+      chipStepsVal: '{n} 步請求',
+      chipStepsRater: ' · 🛡️ {n} 次審查',
+      chipTime: '時間:',
+      chipIP: '來源 IP:',
+      ipUnknown: '本機/未知',
+      chipModel: '模型:',
+      chipAcc: '轉發帳號:',
+      chipTotalDur: '累計耗時:',
+      chipDur: '耗時:',
+      chipCtxOut: '脈絡 / 產出:',
+      chipTokens: 'Tokens:',
+      chipTokensVal: '輸入 {i} / 思考 {th} / 輸出 {o}',
+      jumpLatest: '⬇️ 最終回覆',
+      openRaw: '📄 原始 Raw 日誌',
+      olderTurnsInfo: '尚有前序 {n} 步歷史對話未展開',
+      loadMore100: '📜 往前載入 100 步',
+      expandAllTurns: '全部展開',
+      priorHistSummary: '📜 展開此輪提問之前的前序對話脈絡（共 {n} 輪歷史上下文）',
+      loadEarlierPrior: '📜 展開更早的前 {n} 輪歷史',
+      sysAndToolsSummary: '⚙️ System Prompt 與工具宣告（{n} 個工具）',
+      sysAndToolsFullSummary: '⚙️ System Prompt、HTTP Headers 與工具宣告（{n} 個工具）',
+      availTools: '可用工具：',
+      sysInstruction: 'System Instruction ({n} 字)',
+      userPromptTitle: '👤 使用者提問',
+      reqInputTitle: '👤 發送端 Request（本輪提問 / 輸入）',
+      originBanner: '📌 所屬任務原始提問：',
+      autoToolHint: '（此步驟為 Agent 自動回傳工具執行結果給模型繼續推理）',
+      modelReplyTitle: '🤖 模型回覆',
+      modelToolTitle: '🤖 模型推理與工具呼叫',
+      thinkingTitle: '💭 模型思考過程 ({n} 字)',
+      thinkingTokTitle: '💭 模型思考過程 Thinking（{n} tokens）',
+      metaTitle: '📎 附加環境資訊 Metadata',
+      toolCallTitle: '🔧 呼叫工具：',
+      toolResultTitle: '📥 工具回傳結果：',
+      toolResultFold: '📥 工具執行結果回傳：{names}（共 {n} 項 · 點擊展開輸出）',
+      ctxSummaryFold: '🗜️ 系統自動對話壓縮摘要 Context Summary（{n} 字 · 點擊展開）',
+      sysMsgFold: '🔔 系統自動轉發訊息 System Message：{snippet}（點擊展開）',
+      safetyPassTwo: '🛡️ 安全審查通過（兩階段複審 {s1}sev:0 · 耗時 {dur}）',
+      safetyPassFast: '🛡️ 安全審查通過（快篩 sev:0 · 耗時 {dur}）',
+      safetyFlagged: '🛡️ 安全審查標記（severity: {sev} · 共 {n} 次審查 · 點擊展開原因）',
+      safetyLog: '🛡️ 安全審查紀錄（共 {n} 次 · 耗時 {dur}）',
+      safetyStage: '階段 {n}：',
+      safetyStageMeta: '輸入 {i} / 輸出 {o}',
+      errRetryTitle: '❌ 請求失敗重試（HTTP {st} · {m}）',
+      errDefaultNote: '連線中斷或上游未回傳內容（已自動重試）',
+      errMsgTitle: '❌ 錯誤訊息 (HTTP {st})',
+      histTurnUser: '👤 使用者 (#{n})',
+      histTurnTool: '🔧 工具回傳 (#{n})',
+      histTurnModel: '🤖 模型回覆 (#{n})',
+      histAccSummary: '📜 展開前序多輪對話歷史（共 {n} 輪上下文）',
+      liveNewToast: '⬇️ 有新接續對話已補進底部（點擊查看）',
+      rawModalTitle: '原始日誌：{id}.log',
+      rawModalDefault: '原始日誌內容',
+      loadFullRaw: '載入完整檔案',
+      closeEsc: '關閉 (Esc)',
+      readFail: '讀取失敗：',
+      unlabeledAcc: '未標記帳號'
+    },
+    'zh-CN': {
+      langShort: '简',
+      pageTitle: 'CLIProxyAPI 对话记录查看器',
+      appTitle: '💬 对话记录查看',
+      authPrompt: '🔑 请输入 CLIProxyAPI 管理密钥（Management Key）以读取日志：',
+      authPlaceholder: '输入管理密钥...',
+      authSave: '连接并记住',
+      authError401: '需要管理密钥认证 (401)',
+      expandAll: '📂 全开',
+      collapseAll: '📁 全收',
+      toggleDaysTitle: '全部展开或收起各日期分组',
+      wsConnecting: '🟡 连接中',
+      wsLive: '🟢 实时 (WS)',
+      wsFallback: '🟡 HTTP 轮询',
+      wsPaused: '⏸ 已暂停',
+      wsTitle: 'WebSocket 双向实时推送连接状态（点击可暂停/恢复实时更新）',
+      refreshTitle: '立即重新同步',
+      modeMerged: '💬 合并自动步骤 ({n})',
+      modeRaw: '📄 逐条记录 ({n})',
+      modeMergedTitle: '每次手动对话发送独立一张卡片，自动触发的工具执行、安全审查与系统转发消息合并在同一卡片',
+      modeRawTitle: '切换回逐条独立 HTTP API 请求列表',
+      searchPlaceholder: '搜索提问、回复内容、来源 IP、Request ID...',
+      allKeys: '全部 API Key',
+      allModels: '全部模型',
+      statusAll: '全部',
+      statusOk: '成功',
+      statusErr: '错误',
+      q5hLabel: '⏱ 5 小时估算',
+      q7dLabel: '📅 周额度估算',
+      qBoxTitle: '点击展开 5 小时与 7 天周额度估算明细与基准校准',
+      qComputing: '计算中...',
+      q5hWindow: '近 5 小时',
+      q7dWindow: '近 7 天周累计',
+      qOkReqs: '{n} 条成功',
+      qInOut: '输入 {in} / 思考+输出 {out}',
+      qByAccTitle: '各转发账号分摊明细：',
+      qAccRow: '5h: <strong>~{p5}%</strong> ({r5}条) · 周: <strong>~{p7}%</strong> ({r7}条)',
+      qPlanLabel: '估算基准：',
+      qNote: '注：依现有日志的模型权重与缓存折抵权重估算（会随上方 API Key / 模型筛选实时重算；未开启 request-log 前或非经此代理的消耗不计入）。',
+      preset_auto_pro: '自动 (账号数 × Pro 基准)',
+      preset_pro_1: '单账号 Google AI Pro',
+      preset_pro_2: '双账号 Google AI Pro 池',
+      preset_ultra_1: '单账号 Google AI Ultra',
+      preset_ultra_2: '双账号 Google AI Ultra 池',
+      loading: '加载中...',
+      selectPrompt: '👈 请从左侧点选任意一条 API 请求，即可直接阅读对话内容与模型回复',
+      emptyTasks: '目前没有符合条件的对话任务',
+      emptyLogs: '目前没有符合条件的请求记录',
+      today: '今天',
+      yesterday: '昨天',
+      otherDate: '其他日期',
+      weekdays: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+      secAgo: '{n}秒前',
+      minAgo: '{n}分钟前',
+      hourAgo: '{n}小时前',
+      unitTask: '条',
+      unitReq: '条',
+      genLabel: ' · 产出 {n}',
+      stepsBadge: '🔗 {n} 步执行',
+      stepsBadgeTitle: '包含 1 次手动提问与 {a} 次系统/工具自动续接步骤',
+      safetyBadge: '🛡️ 安全审查',
+      safetyCountTitle: '此对话包含 {n} 次自动安全审查（已折叠于时间轴内）',
+      originPrefix: '📌 起点：',
+      ctxOutMeta: '上下文 {c} · 产出 {o}',
+      outMeta: '产出 {o}',
+      noPreview: '(工具执行步骤 / 无文字预览)',
+      noText: '（无文字内容）',
+      copyCode: '复制代码',
+      copiedShort: '✓ 已复制',
+      copyMd: '📋 复制纯 Markdown',
+      copiedMd: '✓ 已复制 Markdown',
+      toggleRaw: '</> 源码',
+      togglePreview: '👁️ 渲染预览',
+      toggleRawTitle: '切换 Markdown 渲染 / 纯文本源码',
+      loadingTimeline: '合并解析任务对话时间轴中...',
+      loadingDetail: '解析对话记录中...',
+      loadFail: '加载失败：',
+      chipSteps: '执行步数:',
+      chipStepsVal: '{n} 步请求',
+      chipStepsRater: ' · 🛡️ {n} 次审查',
+      chipTime: '时间:',
+      chipIP: '来源 IP:',
+      ipUnknown: '本机/未知',
+      chipModel: '模型:',
+      chipAcc: '转发账号:',
+      chipTotalDur: '累计耗时:',
+      chipDur: '耗时:',
+      chipCtxOut: '上下文 / 产出:',
+      chipTokens: 'Tokens:',
+      chipTokensVal: '输入 {i} / 思考 {th} / 输出 {o}',
+      jumpLatest: '⬇️ 最终回复',
+      openRaw: '📄 原始 Raw 日志',
+      olderTurnsInfo: '尚有前序 {n} 步历史对话未展开',
+      loadMore100: '📜 往前加载 100 步',
+      expandAllTurns: '全部展开',
+      priorHistSummary: '📜 展开此轮提问之前的前序对话上下文（共 {n} 轮历史）',
+      loadEarlierPrior: '📜 展开更早的前 {n} 轮历史',
+      sysAndToolsSummary: '⚙️ System Prompt 与工具声明（{n} 个工具）',
+      sysAndToolsFullSummary: '⚙️ System Prompt、HTTP Headers 与工具声明（{n} 个工具）',
+      availTools: '可用工具：',
+      sysInstruction: 'System Instruction ({n} 字)',
+      userPromptTitle: '👤 用户提问',
+      reqInputTitle: '👤 发送端 Request（本轮提问 / 输入）',
+      originBanner: '📌 所属任务原始提问：',
+      autoToolHint: '（此步骤为 Agent 自动回传工具执行结果给模型继续推理）',
+      modelReplyTitle: '🤖 模型回复',
+      modelToolTitle: '🤖 模型推理与工具调用',
+      thinkingTitle: '💭 模型思考过程 ({n} 字)',
+      thinkingTokTitle: '💭 模型思考过程 Thinking（{n} tokens）',
+      metaTitle: '📎 附加环境信息 Metadata',
+      toolCallTitle: '🔧 调用工具：',
+      toolResultTitle: '📥 工具返回结果：',
+      toolResultFold: '📥 工具执行结果返回：{names}（共 {n} 项 · 点击展开输出）',
+      ctxSummaryFold: '🗜️ 系统自动对话压缩摘要 Context Summary（{n} 字 · 点击展开）',
+      sysMsgFold: '🔔 系统自动转发消息 System Message：{snippet}（点击展开）',
+      safetyPassTwo: '🛡️ 安全审查通过（两阶段复审 {s1}sev:0 · 耗时 {dur}）',
+      safetyPassFast: '🛡️ 安全审查通过（快筛 sev:0 · 耗时 {dur}）',
+      safetyFlagged: '🛡️ 安全审查标记（severity: {sev} · 共 {n} 次审查 · 点击展开原因）',
+      safetyLog: '🛡️ 安全审查记录（共 {n} 次 · 耗时 {dur}）',
+      safetyStage: '阶段 {n}：',
+      safetyStageMeta: '输入 {i} / 输出 {o}',
+      errRetryTitle: '❌ 请求失败重试（HTTP {st} · {m}）',
+      errDefaultNote: '连接中断或上游未返回内容（已自动重试）',
+      errMsgTitle: '❌ 错误信息 (HTTP {st})',
+      histTurnUser: '👤 用户 (#{n})',
+      histTurnTool: '🔧 工具返回 (#{n})',
+      histTurnModel: '🤖 模型回复 (#{n})',
+      histAccSummary: '📜 展开前序多轮对话历史（共 {n} 轮上下文）',
+      liveNewToast: '⬇️ 有新续接对话已追加到底部（点击查看）',
+      rawModalTitle: '原始日志：{id}.log',
+      rawModalDefault: '原始日志内容',
+      loadFullRaw: '加载完整文件',
+      closeEsc: '关闭 (Esc)',
+      readFail: '读取失败：',
+      unlabeledAcc: '未标记账号'
+    }
+  };
+
+  function normalizeLang(raw) {
+    if (!raw) return '';
+    const v = String(raw).replace(/["']/g, '').trim().toLowerCase();
+    if (!v) return '';
+    if (v.startsWith('zh-tw') || v.startsWith('zh-hk') || v.startsWith('zh-hant')) return 'zh-TW';
+    if (v.startsWith('zh')) return 'zh-CN';
+    if (v.startsWith('en')) return 'en';
+    return '';
+  }
+
+  function detectInitialLang() {
+    try {
+      const own = normalizeLang(localStorage.getItem('cpa-rv-lang'));
+      if (own) return own;
+      const cpaLang = normalizeLang(localStorage.getItem('cli-proxy-language'));
+      if (cpaLang) return cpaLang;
+    } catch (_) {}
+    return normalizeLang(navigator.language) || 'en';
+  }
+
+  let currentLang = detectInitialLang();
+
+  function t(key, vars = null) {
+    const dict = I18N[currentLang] || I18N.en;
+    let val = dict[key] ?? I18N.en[key] ?? key;
+    if (vars && typeof val === 'string') {
+      for (const [k, v] of Object.entries(vars)) {
+        val = val.replaceAll(`{${k}}`, String(v));
+      }
+    }
+    return val;
+  }
+
+  function applyStaticI18n() {
+    document.documentElement.lang = currentLang;
+    document.title = t('pageTitle');
+    const setTxt = (id, k) => { const el = document.getElementById(id); if (el) el.textContent = t(k); };
+    setTxt('authPromptLabel', 'authPrompt');
+    setTxt('saveKeyBtn', 'authSave');
+    setTxt('appTitleLabel', 'appTitle');
+    setTxt('statusOptAll', 'statusAll');
+    setTxt('statusOptOk', 'statusOk');
+    setTxt('statusOptErr', 'statusErr');
+    setTxt('q5hLabel', 'q5hLabel');
+    setTxt('q7dLabel', 'q7dLabel');
+    setTxt('loadFullRawBtn', 'loadFullRaw');
+    setTxt('closeRawBtn', 'closeEsc');
+    const langBtnEl = document.getElementById('langBtn');
+    if (langBtnEl) langBtnEl.textContent = `🌐 ${t('langShort')}`;
+    const mgmtIn = document.getElementById('mgmtKeyInput');
+    if (mgmtIn) mgmtIn.placeholder = t('authPlaceholder');
+    const sIn = document.getElementById('searchInput');
+    if (sIn) sIn.placeholder = t('searchPlaceholder');
+    const tDays = document.getElementById('toggleDaysBtn');
+    if (tDays) tDays.title = t('toggleDaysTitle');
+    const aBtn = document.getElementById('autoBtn');
+    if (aBtn) aBtn.title = t('wsTitle');
+    const rBtn = document.getElementById('refreshBtn');
+    if (rBtn) rBtn.title = t('refreshTitle');
+    const mBtn = document.getElementById('mergeModeBtn');
+    if (mBtn) mBtn.title = t('modeMergedTitle');
+    const rawBtn = document.getElementById('rawModeBtn');
+    if (rawBtn) rawBtn.title = t('modeRawTitle');
+    const qSum = document.getElementById('quotaBoxSummary');
+    if (qSum) qSum.title = t('qBoxTitle');
+    const emptyDet = document.getElementById('detailEmptyState');
+    if (emptyDet) emptyDet.textContent = t('selectPrompt');
+    const listLoad = document.getElementById('listLoadingState');
+    if (listLoad) listLoad.textContent = t('loading');
+    const kfOpt0 = document.querySelector('#keyFilter option[value="all"]');
+    if (kfOpt0) kfOpt0.textContent = t('allKeys');
+    const mfOpt0 = document.querySelector('#modelFilter option[value="all"]');
+    if (mfOpt0) mfOpt0.textContent = t('allModels');
+  }
+
+  window.addEventListener('storage', (e) => {
+    syncTheme();
+    if (e.key === 'cli-proxy-language') {
+      try {
+        if (!localStorage.getItem('cpa-rv-lang')) {
+          const next = normalizeLang(e.newValue);
+          if (next && next !== currentLang) {
+            currentLang = next;
+            rerenderAllForLang();
+          }
+        }
+      } catch (_) {}
+    }
+  });
 
   // Auto-read Management Key from same-origin CPA Management Center localStorage ('cli-proxy-auth')
   function deobfuscateCPAMC(val) {
@@ -998,7 +1500,9 @@
     mgmtKey = v;
     try { localStorage.setItem('cpa-rv-mgmt-key', v); } catch (_) {}
     authBar.classList.remove('visible');
-    connectWebSocket();
+    applyStaticI18n();
+  updateModeTabCounts();
+  connectWebSocket();
   });
   mgmtKeyInput.addEventListener('keydown', e => {
     if (e.key === 'Enter') document.getElementById('saveKeyBtn').click();
@@ -1014,12 +1518,12 @@
     });
     if (res.status === 401 || res.status === 403) {
       authBar.classList.add('visible');
-      throw new Error('需要管理金鑰驗證 (401)');
+      throw new Error(t('authError401'));
     }
     authBar.classList.remove('visible');
     if (!res.ok) {
-      const t = await res.text();
-      throw new Error(t || `HTTP ${res.status}`);
+      const errTxt = await res.text();
+      throw new Error(errTxt || `HTTP ${res.status}`);
     }
     return res;
   }
@@ -1090,7 +1594,7 @@
             <div class="code-block-card">
               <div class="code-block-bar">
                 <span>${escapeHTML(lang || 'code')}</span>
-                <button class="btn copy-code-btn" data-code="${encoded}" type="button" style="padding:2px 8px;font-size:11px;">複製程式碼</button>
+                <button class="btn copy-code-btn" data-code="${encoded}" type="button" style="padding:2px 8px;font-size:11px;">${escapeHTML(t('copyCode'))}</button>
               </div>
               <pre><code>${escapeHTML(codeText)}</code></pre>
             </div>`;
@@ -1100,7 +1604,7 @@
   }
 
   function renderMarkdown(src) {
-    if (!src) return '<span style="color:var(--text-muted)">（無文字內容）</span>';
+    if (!src) return `<span style="color:var(--text-muted)">${escapeHTML(t('noText'))}</span>`;
     const raw = String(src).replace(/\r\n/g, '\n');
     let html = '';
     if (typeof marked !== 'undefined' && marked.parse) {
@@ -1117,7 +1621,7 @@
     if (!iso) return '';
     try {
       const d = new Date(iso);
-      return d.toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      return d.toLocaleString(currentLang, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
     } catch (_) { return iso; }
   }
 
@@ -1136,7 +1640,7 @@
     if (!iso) return '';
     try {
       const d = new Date(iso);
-      return d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      return d.toLocaleTimeString(currentLang, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
     } catch (_) { return iso; }
   }
 
@@ -1149,9 +1653,9 @@
     // Do not display relative suffix when >= 12 hours (43200 seconds)
     if (diffSec >= 43200) return base;
     const s = Math.max(1, diffSec);
-    if (s < 60) return `${base} (${s}秒前)`;
-    if (s < 3600) return `${base} (${Math.floor(s / 60)}分鐘前)`;
-    return `${base} (${Math.floor(s / 3600)}小時前)`;
+    if (s < 60) return `${base} (${t('secAgo', { n: s })})`;
+    if (s < 3600) return `${base} (${t('minAgo', { n: Math.floor(s / 60) })})`;
+    return `${base} (${t('hourAgo', { n: Math.floor(s / 3600) })})`;
   }
 
   function refreshVisibleRelativeTimes() {
@@ -1162,7 +1666,7 @@
   }
 
   function dayKeyAndLabel(iso) {
-    const weekdays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+    const weekdays = t('weekdays');
     try {
       const d = new Date(iso);
       const y = d.getFullYear();
@@ -1173,22 +1677,22 @@
       const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       const yest = new Date(now.getTime() - 86400000);
       const yestKey = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
-      const wk = weekdays[d.getDay()];
-      if (key === todayKey) return { key, label: `今天 · ${m}/${day} (${wk})` };
-      if (key === yestKey) return { key, label: `昨天 · ${m}/${day} (${wk})` };
+      const wk = Array.isArray(weekdays) ? weekdays[d.getDay()] : '';
+      if (key === todayKey) return { key, label: `${t('today')} · ${m}/${day} (${wk})` };
+      if (key === yestKey) return { key, label: `${t('yesterday')} · ${m}/${day} (${wk})` };
       return { key, label: `${y}-${m}-${day} (${wk})` };
     } catch (_) {
-      return { key: 'unknown', label: '其他日期' };
+      return { key: 'unknown', label: t('otherDate') };
     }
   }
 
   // Quota plan baseline settings (persisted in localStorage)
   const QUOTA_PRESETS = {
-    auto_pro: { label: '自動 (帳號數 × Pro 基準)', perAcc5h: 12, perAcc7d: 72, mult: 'auto' },
-    pro_1:    { label: '單帳號 Google AI Pro', perAcc5h: 12, perAcc7d: 72, mult: 1 },
-    pro_2:    { label: '雙帳號 Google AI Pro 池', perAcc5h: 12, perAcc7d: 72, mult: 2 },
-    ultra_1:  { label: '單帳號 Google AI Ultra', perAcc5h: 45, perAcc7d: 280, mult: 1 },
-    ultra_2:  { label: '雙帳號 Google AI Ultra 池', perAcc5h: 45, perAcc7d: 280, mult: 2 }
+    auto_pro: { labelKey: 'preset_auto_pro', perAcc5h: 12, perAcc7d: 72, mult: 'auto' },
+    pro_1:    { labelKey: 'preset_pro_1',    perAcc5h: 12, perAcc7d: 72, mult: 1 },
+    pro_2:    { labelKey: 'preset_pro_2',    perAcc5h: 12, perAcc7d: 72, mult: 2 },
+    ultra_1:  { labelKey: 'preset_ultra_1',  perAcc5h: 45, perAcc7d: 280, mult: 1 },
+    ultra_2:  { labelKey: 'preset_ultra_2',  perAcc5h: 45, perAcc7d: 280, mult: 2 }
   };
   let quotaPlanKey = 'auto_pro';
   try {
@@ -1221,13 +1725,14 @@
 
     const byAccHTML = (quota.byAccount && quota.byAccount.length > 0) ? `
       <div style="border-top:1px dashed var(--border);padding-top:6px;margin-top:2px;">
-        <div style="margin-bottom:4px;font-weight:600;">各轉發帳號分攤明細：</div>
+        <div style="margin-bottom:4px;font-weight:600;">${escapeHTML(t('qByAccTitle'))}</div>
         ${quota.byAccount.map(a => {
           const a5Pct = Math.min(100, ((a.window5h?.weightedUsd || 0) / preset.perAcc5h) * 100);
           const a7Pct = Math.min(100, ((a.window7d?.weightedUsd || 0) / preset.perAcc7d) * 100);
+          const accName = (!a.account || a.account === '未標記帳號') ? t('unlabeledAcc') : a.account;
           return `<div class="quota-stat-row" style="font-size:11px;margin-bottom:2px;">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(a.account)}</span>
-            <span style="white-space:nowrap;color:var(--text-muted)">5h: <strong>~${a5Pct.toFixed(1)}%</strong> (${a.window5h?.requests || 0}筆) · 週: <strong>~${a7Pct.toFixed(1)}%</strong> (${a.window7d?.requests || 0}筆)</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(accName)}</span>
+            <span style="white-space:nowrap;color:var(--text-muted)">${t('qAccRow', { p5: a5Pct.toFixed(1), r5: a.window5h?.requests || 0, p7: a7Pct.toFixed(1), r7: a.window7d?.requests || 0 })}</span>
           </div>`;
         }).join('')}
       </div>` : '';
@@ -1235,22 +1740,22 @@
     const bodyEl = document.getElementById('quotaDetailBody');
     bodyEl.innerHTML = `
       <div class="quota-stat-row">
-        <span>⏱ <strong>近 5 小時</strong>（${w5.requests} 筆成功）</span>
-        <span>輸入 ${fmtTokens(w5.promptTokens)} / 思考+輸出 ${fmtTokens((w5.thoughtTokens || 0) + (w5.outputTokens || 0))}</span>
+        <span>⏱ <strong>${escapeHTML(t('q5hWindow'))}</strong>（${escapeHTML(t('qOkReqs', { n: w5.requests }))}）</span>
+        <span>${escapeHTML(t('qInOut', { in: fmtTokens(w5.promptTokens), out: fmtTokens((w5.thoughtTokens || 0) + (w5.outputTokens || 0)) }))}</span>
       </div>
       <div class="quota-stat-row">
-        <span>📅 <strong>近 7 天週累計</strong>（${w7.requests} 筆成功）</span>
-        <span>輸入 ${fmtTokens(w7.promptTokens)} / 思考+輸出 ${fmtTokens((w7.thoughtTokens || 0) + (w7.outputTokens || 0))}</span>
+        <span>📅 <strong>${escapeHTML(t('q7dWindow'))}</strong>（${escapeHTML(t('qOkReqs', { n: w7.requests }))}）</span>
+        <span>${escapeHTML(t('qInOut', { in: fmtTokens(w7.promptTokens), out: fmtTokens((w7.thoughtTokens || 0) + (w7.outputTokens || 0)) }))}</span>
       </div>
       ${byAccHTML}
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid var(--border);padding-top:6px;margin-top:2px;">
-        <span>推估基準：</span>
+        <span>${escapeHTML(t('qPlanLabel'))}</span>
         <select id="quotaPlanSelect" class="select-input" style="width:auto;padding:3px 7px;font-size:11.5px;">
-          ${Object.entries(QUOTA_PRESETS).map(([k, v]) => `<option value="${k}" ${k === quotaPlanKey ? 'selected' : ''}>${escapeHTML(v.label)}</option>`).join('')}
+          ${Object.entries(QUOTA_PRESETS).map(([k, v]) => `<option value="${k}" ${k === quotaPlanKey ? 'selected' : ''}>${escapeHTML(t(v.labelKey))}</option>`).join('')}
         </select>
       </div>
       <div style="font-size:10.5px;line-height:1.4;opacity:0.85;">
-        註：依現有日誌之模型權重與快取折抵權重推估（會隨上方 API Key / 模型篩選即時重算；未開啟 request-log 前或非經此代理之消耗不計入）。
+        ${escapeHTML(t('qNote'))}
       </div>
     `;
     document.getElementById('quotaPlanSelect')?.addEventListener('change', (e) => {
@@ -1284,7 +1789,7 @@
       g.open = nextState;
       if (g.dataset.day) openDays.set(g.dataset.day, nextState);
     });
-    toggleDaysBtn.textContent = nextState ? '📁 全收' : '📂 全開';
+    toggleDaysBtn.textContent = nextState ? t('collapseAll') : t('expandAll');
   });
 
   let viewMode = 'merged'; // 'merged' (default) or 'raw'
@@ -1315,8 +1820,8 @@
   const pendingDetailReqs = new Map();
 
   function updateModeTabCounts() {
-    mergeModeBtn.textContent = `💬 合併自動步驟 (${sessionTotalCount})`;
-    rawModeBtn.textContent = `📄 逐筆紀錄 (${rawTotalCount})`;
+    mergeModeBtn.textContent = t('modeMerged', { n: sessionTotalCount });
+    rawModeBtn.textContent = t('modeRaw', { n: rawTotalCount });
     mergeModeBtn.classList.toggle('active', viewMode === 'merged');
     rawModeBtn.classList.toggle('active', viewMode === 'raw');
     totalBadgeEl.textContent = viewMode === 'merged' ? sessionTotalCount : rawTotalCount;
@@ -1366,21 +1871,21 @@
       ? `${s.model} ➔ ${s.servedModel}`
       : (s.model || 'unknown');
     const stepBadge = s.isSafetyOnly
-      ? `<span class="badge badge-rater">🛡️ 安全審查</span>`
-      : (s.stepCount > 1 ? `<span class="badge badge-steps" title="此輪手動提問共包含 ${s.stepCount} 次自動接續步驟">🔗 ${s.stepCount} 步執行</span>` : '');
+      ? `<span class="badge badge-rater">${escapeHTML(t('safetyBadge'))}</span>`
+      : (s.stepCount > 1 ? `<span class="badge badge-steps" title="${escapeHTML(t('stepsBadgeTitle', { a: s.stepCount - 1 }))}">${escapeHTML(t('stepsBadge', { n: s.stepCount }))}</span>` : '');
     const raterBadge = (!s.isSafetyOnly && s.raterCount > 0)
-      ? `<span class="badge badge-rater" title="此對話包含 ${s.raterCount} 次自動安全審查（已收折於時間軸內）">🛡️ ${s.raterCount}</span>`
+      ? `<span class="badge badge-rater" title="${escapeHTML(t('safetyCountTitle', { n: s.raterCount }))}">🛡️ ${s.raterCount}</span>`
       : '';
     const ipBadge = s.clientIp ? `<span class="badge badge-ip">${escapeHTML(s.clientIp)}</span>` : '';
-    const rawPreview = s.userPreview || s.responsePreview || '(工具執行步驟 / 無文字預覽)';
+    const rawPreview = s.userPreview || s.responsePreview || t('noPreview');
     const preview = rawPreview.replace(/\s+/g, ' ').trim();
     const originClean = (s.originPreview || '').replace(/\s+/g, ' ').trim();
     const originLine = (s.stepCount > 1 && originClean && originClean !== preview)
-      ? `<div class="req-origin" title="對話起始提問：${escapeHTML(originClean)}">📌 起點：${escapeHTML(originClean)}</div>`
+      ? `<div class="req-origin" title="${escapeHTML(t('originPrefix') + originClean)}">${escapeHTML(t('originPrefix') + originClean)}</div>`
       : '';
     const tokInfo = s.latestUsage?.promptTokens
-      ? `脈絡 ${fmtTokens(s.latestUsage.promptTokens)} · 產出 ${fmtTokens(s.totalGenTokens || 0)}`
-      : `產出 ${fmtTokens(s.totalGenTokens || 0)}`;
+      ? t('ctxOutMeta', { c: fmtTokens(s.latestUsage.promptTokens), o: fmtTokens(s.totalGenTokens || 0) })
+      : t('outMeta', { o: fmtTokens(s.totalGenTokens || 0) });
 
     return `
       <div class="req-slot ${extraSlotCls}">
@@ -1403,7 +1908,7 @@
                 ${ipBadge}
                 <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(s.apiKey || '')}</span>
               </div>
-              <span style="white-space:nowrap;">${fmtDur(s.totalDurationMs)} · ${tokInfo}</span>
+              <span style="white-space:nowrap;">${fmtDur(s.totalDurationMs)} · ${escapeHTML(tokInfo)}</span>
             </div>
           </div>
         </div>
@@ -1421,9 +1926,9 @@
       : (it.model || 'unknown');
     const thinkBadge = it.thinkingLevel ? `<span class="badge badge-think">${escapeHTML(it.thinkingLevel)}</span>` : '';
     const isSafetyRater = it.isSafetyRater || (it.userPreview || '').includes('safety and security rater overseeing Jetski');
-    const raterBadge = isSafetyRater ? `<span class="badge badge-rater" title="Antigravity (Jetski) 執行指令前的內建自動安全審查請求">🛡️ 安全審查</span>` : '';
+    const raterBadge = isSafetyRater ? `<span class="badge badge-rater">${escapeHTML(t('safetyBadge'))}</span>` : '';
     const ipBadge = it.clientIp ? `<span class="badge badge-ip">${escapeHTML(it.clientIp)}</span>` : '';
-    const rawPreview = it.userPreview || it.responsePreview || it.url || '(工具執行步驟 / 無文字預覽)';
+    const rawPreview = it.userPreview || it.responsePreview || it.url || t('noPreview');
     const preview = rawPreview.replace(/\s+/g, ' ').trim();
     const tokInfo = it.usage?.totalTokens
       ? `${fmtTokens(it.usage.promptTokens)} ➔ ${fmtTokens(it.usage.completionTokens)}`
@@ -1483,13 +1988,13 @@
     if (viewMode === 'merged') {
       const daySessions = currentSessions.filter(s => dayKeyAndLabel(s.timestamp).key === dayKey);
       const dayGen = daySessions.reduce((acc, s) => acc + (s.totalGenTokens || 0), 0);
-      const genLabel = dayGen > 0 ? ` · 產出 ${fmtTokens(dayGen)}` : '';
-      metaEl.textContent = `${daySessions.length} 則${genLabel}`;
+      const genLabel = dayGen > 0 ? t('genLabel', { n: fmtTokens(dayGen) }) : '';
+      metaEl.textContent = `${daySessions.length} ${t('unitTask')}${genLabel}`;
     } else {
       const dayItems = currentItems.filter(x => dayKeyAndLabel(x.timestamp).key === dayKey);
       const dayGen = dayItems.reduce((acc, it) => acc + (it.usage?.completionTokens || 0) + (it.usage?.thoughtTokens || 0), 0);
-      const genLabel = dayGen > 0 ? ` · 產出 ${fmtTokens(dayGen)}` : '';
-      metaEl.textContent = `${dayItems.length} 筆${genLabel}`;
+      const genLabel = dayGen > 0 ? t('genLabel', { n: fmtTokens(dayGen) }) : '';
+      metaEl.textContent = `${dayItems.length} ${t('unitReq')}${genLabel}`;
     }
   }
 
@@ -1510,8 +2015,8 @@
     sessionTotalCount = msg.sessionTotal ?? currentSessions.length;
 
     updateModeTabCounts();
-    populateSelectOptions(keyFilter, msg.apiKeys || [], '全部 API Key', knownKeys);
-    populateSelectOptions(modelFilter, msg.models || [], '全部模型', knownModels);
+    populateSelectOptions(keyFilter, msg.apiKeys || [], t('allKeys'), knownKeys);
+    populateSelectOptions(modelFilter, msg.models || [], t('allModels'), knownModels);
     if (msg.quota) renderQuotaPanel(msg.quota);
     refreshVisibleRelativeTimes();
 
@@ -1636,10 +2141,10 @@
   function renderSidebarFromMemory(autoSelectFirst = false) {
     const activeSearch = searchInput.value.trim();
     const sourceList = viewMode === 'merged' ? currentSessions : currentItems;
-    const unitWord = viewMode === 'merged' ? '則' : '筆';
+    const unitWord = viewMode === 'merged' ? t('unitTask') : t('unitReq');
 
     if (sourceList.length === 0) {
-      reqListEl.innerHTML = `<div class="empty-state">目前沒有符合條件的${viewMode === 'merged' ? '對話任務' : '請求紀錄'}</div>`;
+      reqListEl.innerHTML = `<div class="empty-state">${escapeHTML(viewMode === 'merged' ? t('emptyTasks') : t('emptyLogs'))}</div>`;
       return;
     }
 
@@ -1671,7 +2176,7 @@
       const shouldOpen = activeSearch !== ''
         ? true
         : (openDays.has(g.key) ? openDays.get(g.key) : idx === 0);
-      const genLabel = g.genTokens > 0 ? ` · 產出 ${fmtTokens(g.genTokens)}` : '';
+      const genLabel = g.genTokens > 0 ? t('genLabel', { n: fmtTokens(g.genTokens) }) : '';
       const cardsHTML = viewMode === 'merged'
         ? g.list.map(s => renderSessionCardHTML(s)).join('')
         : g.list.map(it => renderItemCardHTML(it)).join('');
@@ -1679,7 +2184,7 @@
         <details class="day-group" data-day="${escapeHTML(g.key)}" ${shouldOpen ? 'open' : ''}>
           <summary>
             <span class="day-group-left">${escapeHTML(g.label)}</span>
-            <span class="day-group-meta">${g.list.length} ${unitWord}${escapeHTML(genLabel)}</span>
+            <span class="day-group-meta">${g.list.length} ${escapeHTML(unitWord)}${escapeHTML(genLabel)}</span>
           </summary>
           <div class="day-group-items">
             ${cardsHTML}
@@ -1696,12 +2201,12 @@
         }
         const allGroups = Array.from(reqListEl.querySelectorAll('details.day-group'));
         const allOpen = allGroups.length > 0 && allGroups.every(x => x.open);
-        toggleDaysBtn.textContent = allOpen ? '📁 全收' : '📂 全開';
+        toggleDaysBtn.textContent = allOpen ? t('collapseAll') : t('expandAll');
       });
     });
 
     const allGroupsNow = Array.from(reqListEl.querySelectorAll('details.day-group'));
-    toggleDaysBtn.textContent = (allGroupsNow.length > 0 && allGroupsNow.every(x => x.open)) ? '📁 全收' : '📂 全開';
+    toggleDaysBtn.textContent = (allGroupsNow.length > 0 && allGroupsNow.every(x => x.open)) ? t('collapseAll') : t('expandAll');
 
     if (viewMode === 'merged') {
       reqListEl.querySelectorAll('.req-item[data-session-id]').forEach(el => {
@@ -1727,8 +2232,8 @@
     sessionTotalCount = data.sessionTotal ?? currentSessions.length;
 
     updateModeTabCounts();
-    populateSelectOptions(keyFilter, data.apiKeys || [], '全部 API Key', knownKeys);
-    populateSelectOptions(modelFilter, data.models || [], '全部模型', knownModels);
+    populateSelectOptions(keyFilter, data.apiKeys || [], t('allKeys'), knownKeys);
+    populateSelectOptions(modelFilter, data.models || [], t('allModels'), knownModels);
     renderQuotaPanel(data.quota);
     renderSidebarFromMemory(autoSelectFirst);
   }
@@ -1790,9 +2295,10 @@
     return res.json();
   }
 
-  function flashCopied(btn, msg = '✓ 已複製 Markdown') {
+  function flashCopied(btn, msg) {
+    const label = msg || t('copiedMd');
     const old = btn.textContent;
-    btn.textContent = msg;
+    btn.textContent = label;
     btn.classList.add('active');
     setTimeout(() => {
       btn.textContent = old;
@@ -1806,7 +2312,7 @@
       <div style="margin-bottom:10px;">
         ${calls.map(tc => `
           <div class="tool-card">
-            <div class="tool-title">🔧 呼叫工具：${escapeHTML(tc.name)}${tc.id ? ` (${escapeHTML(tc.id)})` : ''}</div>
+            <div class="tool-title">${escapeHTML(t('toolCallTitle'))}${escapeHTML(tc.name)}${tc.id ? ` (${escapeHTML(tc.id)})` : ''}</div>
             <pre class="tool-pre">${escapeHTML(tc.args || '')}</pre>
           </div>
         `).join('')}
@@ -1817,7 +2323,7 @@
     if (!results || results.length === 0) return '';
     return results.map(tr => `
       <div class="tool-card" style="margin-top:8px;">
-        <div class="tool-title" style="color:var(--accent)">📥 工具回傳結果：${escapeHTML(tr.name || 'tool')}</div>
+        <div class="tool-title" style="color:var(--accent)">${escapeHTML(t('toolResultTitle'))}${escapeHTML(tr.name || 'tool')}</div>
         <pre class="tool-pre">${escapeHTML(tr.output || '')}</pre>
       </div>
     `).join('');
@@ -1831,14 +2337,16 @@
     const cls = finalSev > 0 ? 'safety-warn' : (finalSev === 0 ? 'safety-ok' : '');
     let summaryText = '';
     if (finalSev === 0) {
-      const stageDesc = checks.length > 1
-        ? `兩階段複審 ${checks[0].severity >= 0 ? `sev:${checks[0].severity} ➔ ` : ''}sev:0`
-        : '快篩 sev:0';
-      summaryText = `🛡️ 安全審查通過（${stageDesc} · 耗時 ${fmtDur(totalDur)}）`;
+      if (checks.length > 1) {
+        const s1 = checks[0].severity >= 0 ? `sev:${checks[0].severity} ➔ ` : '';
+        summaryText = t('safetyPassTwo', { s1, dur: fmtDur(totalDur) });
+      } else {
+        summaryText = t('safetyPassFast', { dur: fmtDur(totalDur) });
+      }
     } else if (finalSev > 0) {
-      summaryText = `🛡️ 安全審查標記（severity: ${finalSev} · 共 ${checks.length} 次審查 · 點擊展開原因）`;
+      summaryText = t('safetyFlagged', { sev: finalSev, n: checks.length });
     } else {
-      summaryText = `🛡️ 安全審查紀錄（共 ${checks.length} 次 · 耗時 ${fmtDur(totalDur)}）`;
+      summaryText = t('safetyLog', { n: checks.length, dur: fmtDur(totalDur) });
     }
 
     return `
@@ -1851,10 +2359,10 @@
           ${checks.map((c, idx) => `
             <div class="safety-stage-row">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:11.5px;">
-                <span><strong>階段 ${idx + 1}：</strong>${escapeHTML(c.servedModel || c.model || '-')} · ${fmtDur(c.durationMs)} · 輸入 ${fmtTokens(c.usage?.promptTokens || 0)} / 輸出 ${fmtTokens(c.usage?.completionTokens || 0)}</span>
-                <button class="step-raw-btn" data-raw-id="${escapeHTML(c.id)}" type="button" title="檢視此筆安全審查原始日誌">#${escapeHTML(c.shortId)}</button>
+                <span><strong>${escapeHTML(t('safetyStage', { n: idx + 1 }))}</strong> ${escapeHTML(c.servedModel || c.model || '-')} · ${fmtDur(c.durationMs)} · ${escapeHTML(t('safetyStageMeta', { i: fmtTokens(c.usage?.promptTokens || 0), o: fmtTokens(c.usage?.completionTokens || 0) }))}</span>
+                <button class="step-raw-btn" data-raw-id="${escapeHTML(c.id)}" type="button" title="${escapeHTML(t('openRaw'))}">#${escapeHTML(c.shortId)}</button>
               </div>
-              <pre class="tool-pre" style="margin:0;">${escapeHTML(c.verdictPreview || '(無文字輸出)')}</pre>
+              <pre class="tool-pre" style="margin:0;">${escapeHTML(c.verdictPreview || t('noText'))}</pre>
             </div>
           `).join('')}
         </div>
@@ -1871,31 +2379,32 @@
       return `
         <details class="safety-inline safety-err">
           <summary>
-            <span>❌ 請求失敗重試（HTTP ${m.status || 'Error'} · ${escapeHTML(m.model || '-')}）</span>
+            <span>${escapeHTML(t('errRetryTitle', { st: m.status || 'Error', m: m.model || '-' }))}</span>
             <span class="step-meta-pills">
               <span>${escapeHTML(fmtTimeOnly(m.timestamp))}</span>
               <button class="step-raw-btn" data-raw-id="${escapeHTML(m.id || '')}" type="button">#${escapeHTML(m.shortId || '')}</button>
             </span>
           </summary>
           <div class="safety-body">
-            <pre class="tool-pre" style="margin:0;">${escapeHTML(entry.errorText || '上游或路由回應錯誤')}</pre>
+            <pre class="tool-pre" style="margin:0;">${escapeHTML(entry.errorText || t('errDefaultNote'))}</pre>
           </div>
         </details>`;
     }
 
-    const t = entry.turn;
-    if (!t) return '';
-    const txt = (t.text || '').trim();
+    const turn = entry.turn;
+    if (!turn) return '';
+    const txt = (turn.text || '').trim();
 
     // Fold verbose system context summary or injected system notices into 1-line inline bar
     if (txt.startsWith('<CONTEXT_SUMMARY>') || txt.startsWith('The following is a <SYSTEM_MESSAGE>') || txt.startsWith('<SYSTEM_MESSAGE>')) {
       let label = '';
       if (txt.startsWith('<CONTEXT_SUMMARY>')) {
-        label = `🗜️ 系統自動對話壓縮摘要 Context Summary（${txt.length} 字 · 點擊展開）`;
+        label = escapeHTML(t('ctxSummaryFold', { n: txt.length }));
       } else {
         const innerMatch = txt.match(/<SYSTEM_MESSAGE>\s*([\s\S]*?)\s*<\/SYSTEM_MESSAGE>/);
-        const snippet = (innerMatch ? innerMatch[1] : txt).replace(/\s+/g, ' ').trim().slice(0, 72);
-        label = `🔔 系統自動轉發訊息 System Message：${escapeHTML(snippet)}${snippet.length >= 72 ? '…' : ''}（點擊展開）`;
+        const snippetRaw = (innerMatch ? innerMatch[1] : txt).replace(/\s+/g, ' ').trim();
+        const snippet = snippetRaw.slice(0, 72) + (snippetRaw.length > 72 ? '…' : '');
+        label = escapeHTML(t('sysMsgFold', { snippet }));
       }
       return `
         <details class="safety-inline">
@@ -1905,15 +2414,15 @@
     }
 
     // Fold tool-result-only automated return turns into a neat 1-line bar so human conversation stays clean
-    const isUserSide = t.role === 'user' || t.role === 'tool';
-    if (isUserSide && !txt && t.toolResults && t.toolResults.length > 0) {
-      const names = t.toolResults.map(r => r.name || 'tool').join(', ');
+    const isUserSide = turn.role === 'user' || turn.role === 'tool';
+    if (isUserSide && !txt && turn.toolResults && turn.toolResults.length > 0) {
+      const names = turn.toolResults.map(r => r.name || 'tool').join(', ');
       return `
         <details class="safety-inline tool-step-inline">
           <summary>
-            <span>📥 工具執行結果回傳：${escapeHTML(names)}（共 ${t.toolResults.length} 項 · 點擊展開輸出）</span>
+            <span>${escapeHTML(t('toolResultFold', { names, n: turn.toolResults.length }))}</span>
           </summary>
-          <div class="safety-body">${renderToolResults(t.toolResults)}</div>
+          <div class="safety-body">${renderToolResults(turn.toolResults)}</div>
         </details>`;
     }
 
@@ -1924,35 +2433,35 @@
         <span>🕒 ${escapeHTML(fmtTimeOnly(m.timestamp))}</span>
         <span>⏱ ${fmtDur(m.durationMs)}</span>
         ${m.usage?.promptTokens ? `<span>${fmtTokens(m.usage.promptTokens)}➔${fmtTokens((m.usage.completionTokens || 0) + (m.usage.thoughtTokens || 0))}</span>` : ''}
-        <button class="step-raw-btn" data-raw-id="${escapeHTML(m.id)}" type="button" title="檢視此步驟原始 Raw 日誌">#${escapeHTML(m.shortId)}</button>
+        <button class="step-raw-btn" data-raw-id="${escapeHTML(m.id)}" type="button" title="${escapeHTML(t('openRaw'))}">#${escapeHTML(m.shortId)}</button>
       </span>` : '';
 
     const cls = isUserSide ? 'msg-user' : 'msg-model';
     const roleTitle = isUserSide
-      ? `👤 使用者提問`
-      : (txt ? `🤖 模型回覆` : `🤖 模型推理與工具呼叫`);
+      ? t('userPromptTitle')
+      : (txt ? t('modelReplyTitle') : t('modelToolTitle'));
 
-    const thoughtHTML = t.thoughts ? `
+    const thoughtHTML = turn.thoughts ? `
       <details class="acc-inner">
-        <summary>💭 模型思考過程 (${t.thoughts.length} 字)</summary>
-        <div class="acc-body"><div class="thought-box">${escapeHTML(t.thoughts)}</div></div>
+        <summary>${escapeHTML(t('thinkingTitle', { n: turn.thoughts.length }))}</summary>
+        <div class="acc-body"><div class="thought-box">${escapeHTML(turn.thoughts)}</div></div>
       </details>` : '';
 
-    const metaNoteHTML = t.rawMeta ? `
+    const metaNoteHTML = turn.rawMeta ? `
       <details class="acc-inner" style="margin-top:8px;margin-bottom:0;">
-        <summary>📎 附加環境資訊 Metadata</summary>
-        <div class="acc-body"><pre class="tool-pre">${escapeHTML(t.rawMeta)}</pre></div>
+        <summary>${escapeHTML(t('metaTitle'))}</summary>
+        <div class="acc-body"><pre class="tool-pre">${escapeHTML(turn.rawMeta)}</pre></div>
       </details>` : '';
 
     const mdBtns = txt ? `
-      <button class="btn toggle-raw-md-btn" type="button" title="切換 Markdown 渲染 / 純文字原始碼">&lt;/&gt; 原始碼</button>
-      <button class="btn copy-tl-btn" data-tl-idx="${idx}" type="button">📋 複製純 Markdown</button>
+      <button class="btn toggle-raw-md-btn" type="button" title="${escapeHTML(t('toggleRawTitle'))}">${escapeHTML(t('toggleRaw'))}</button>
+      <button class="btn copy-tl-btn" data-tl-idx="${idx}" type="button">${escapeHTML(t('copyMd'))}</button>
     ` : '';
 
     return `
       <section class="msg-card ${cls}" data-tl-entry="${idx}">
         <div class="msg-head">
-          <span>${roleTitle}</span>
+          <span>${escapeHTML(roleTitle)}</span>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             ${stepMetaHTML}
             ${mdBtns}
@@ -1960,9 +2469,9 @@
         </div>
         <div class="msg-body">
           ${thoughtHTML}
-          ${renderToolCalls(t.toolCalls)}
-          ${renderToolResults(t.toolResults)}
-          ${txt ? renderMarkdown(t.text) : ''}
+          ${renderToolCalls(turn.toolCalls)}
+          ${renderToolResults(turn.toolResults)}
+          ${txt ? renderMarkdown(turn.text) : ''}
           ${metaNoteHTML}
         </div>
       </section>`;
@@ -1985,7 +2494,7 @@
       btn.dataset.bound = '1';
       btn.addEventListener('click', async () => {
         const code = decodeURIComponent(btn.dataset.code || '');
-        if (await copyTextToClipboard(code)) flashCopied(btn, '✓ 已複製');
+        if (await copyTextToClipboard(code)) flashCopied(btn, t('copiedShort'));
       });
     });
 
@@ -1997,7 +2506,7 @@
         if (!card) return;
         const isRaw = card.classList.toggle('show-raw-md');
         btn.classList.toggle('active', isRaw);
-        btn.textContent = isRaw ? '👁️ 渲染預覽' : '</> 原始碼';
+        btn.textContent = isRaw ? t('togglePreview') : t('toggleRaw');
       });
     });
 
@@ -2026,7 +2535,7 @@
       if (isMatch) el.querySelector('.badge-new')?.remove();
     });
 
-    detailPaneEl.innerHTML = '<div class="empty-state">合併解析任務對話時間軸中...</div>';
+    detailPaneEl.innerHTML = `<div class="empty-state">${escapeHTML(t('loadingTimeline'))}</div>`;
     try {
       const s = await requestSessionData(sessionId);
       if (selectedSessionId !== sessionId || viewMode !== 'merged') return;
@@ -2043,15 +2552,15 @@
 
       const olderBarHTML = renderedStartIdx > 0 ? `
         <div id="olderTurnsBar" class="older-turns-bar">
-          <span style="font-size:12px;color:var(--text-muted);" id="olderTurnsCountText">尚有前序 ${renderedStartIdx} 步歷史對話未展開</span>
-          <button id="loadMoreTurnsBtn" class="btn active" type="button">📜 往前載入 100 步</button>
-          <button id="loadAllTurnsBtn" class="btn" type="button">全部展開</button>
+          <span style="font-size:12px;color:var(--text-muted);" id="olderTurnsCountText">${escapeHTML(t('olderTurnsInfo', { n: renderedStartIdx }))}</span>
+          <button id="loadMoreTurnsBtn" class="btn active" type="button">${escapeHTML(t('loadMore100'))}</button>
+          <button id="loadAllTurnsBtn" class="btn" type="button">${escapeHTML(t('expandAllTurns'))}</button>
         </div>` : '';
 
       const priorCount = (s.priorHistory || []).length;
       const priorHistoryAccHTML = priorCount > 0 ? `
         <details id="priorHistoryAcc" class="acc">
-          <summary>📜 展開此輪提問之前的前序對話脈絡（共 ${priorCount} 輪歷史上下文）</summary>
+          <summary>${escapeHTML(t('priorHistSummary', { n: priorCount }))}</summary>
           <div class="acc-body">
             <div id="priorHistList" class="hist-list"></div>
           </div>
@@ -2059,10 +2568,10 @@
 
       const sysAndToolsAcc = (s.systemPrompt || (s.declaredTools && s.declaredTools.length > 0)) ? `
         <details class="acc">
-          <summary>⚙️ System Prompt 與工具宣告（${(s.declaredTools || []).length} 個工具）</summary>
+          <summary>${escapeHTML(t('sysAndToolsSummary', { n: (s.declaredTools || []).length }))}</summary>
           <div class="acc-body">
-            ${s.declaredTools?.length ? `<div style="margin-bottom:10px;"><strong>可用工具：</strong> ${s.declaredTools.map(t => `<code>${escapeHTML(t)}</code>`).join(' ')}</div>` : ''}
-            ${s.systemPrompt ? `<details class="acc-inner"><summary>System Instruction (${s.systemPrompt.length} 字)</summary><div class="acc-body"><pre class="tool-pre">${escapeHTML(s.systemPrompt)}</pre></div></details>` : ''}
+            ${s.declaredTools?.length ? `<div style="margin-bottom:10px;"><strong>${escapeHTML(t('availTools'))}</strong> ${s.declaredTools.map(toolName => `<code>${escapeHTML(toolName)}</code>`).join(' ')}</div>` : ''}
+            ${s.systemPrompt ? `<details class="acc-inner"><summary>${escapeHTML(t('sysInstruction', { n: s.systemPrompt.length }))}</summary><div class="acc-body"><pre class="tool-pre">${escapeHTML(s.systemPrompt)}</pre></div></details>` : ''}
           </div>
         </details>` : '';
 
@@ -2073,18 +2582,18 @@
       detailPaneEl.innerHTML = `
         <header class="detail-header">
           <div class="meta-chips" id="sessionHeaderChips">
-            <span class="meta-chip">執行步數: <strong id="sessStepChip">${s.stepCount || 1} 步請求${s.raterCount ? ` · 🛡️ ${s.raterCount} 次審查` : ''}</strong></span>
-            <span class="meta-chip">時間: <strong id="sessTimeChip">${escapeHTML(fmtTime(s.startedAt))}${s.stepCount > 1 ? ` ➔ ${escapeHTML(fmtTimeOnly(s.timestamp))}` : ''}</strong></span>
-            <span class="meta-chip">來源 IP: <strong>${escapeHTML(s.clientIp || '本機/未知')}</strong></span>
+            <span class="meta-chip">${escapeHTML(t('chipSteps'))} <strong id="sessStepChip">${escapeHTML(t('chipStepsVal', { n: s.stepCount || 1 }))}${s.raterCount ? escapeHTML(t('chipStepsRater', { n: s.raterCount })) : ''}</strong></span>
+            <span class="meta-chip">${escapeHTML(t('chipTime'))} <strong id="sessTimeChip">${escapeHTML(fmtTime(s.startedAt))}${s.stepCount > 1 ? ` ➔ ${escapeHTML(fmtTimeOnly(s.timestamp))}` : ''}</strong></span>
+            <span class="meta-chip">${escapeHTML(t('chipIP'))} <strong>${escapeHTML(s.clientIp || t('ipUnknown'))}</strong></span>
             <span class="meta-chip">API Key: <strong>${escapeHTML(s.apiKey || '-')}</strong></span>
-            <span class="meta-chip">模型: <strong>${escapeHTML(modelInfo)}</strong></span>
-            ${s.accountLabel ? `<span class="meta-chip">轉發帳號: <strong>${escapeHTML(s.accountLabel)}</strong></span>` : ''}
-            <span class="meta-chip">累計耗時: <strong id="sessDurChip">${fmtDur(s.totalDurationMs)}</strong></span>
-            <span class="meta-chip">脈絡 / 產出: <strong id="sessTokChip">${fmtTokens(s.latestUsage?.promptTokens || 0)} / ${fmtTokens(s.totalGenTokens || 0)}</strong></span>
+            <span class="meta-chip">${escapeHTML(t('chipModel'))} <strong>${escapeHTML(modelInfo)}</strong></span>
+            ${s.accountLabel ? `<span class="meta-chip">${escapeHTML(t('chipAcc'))} <strong>${escapeHTML(s.accountLabel)}</strong></span>` : ''}
+            <span class="meta-chip">${escapeHTML(t('chipTotalDur'))} <strong id="sessDurChip">${fmtDur(s.totalDurationMs)}</strong></span>
+            <span class="meta-chip">${escapeHTML(t('chipCtxOut'))} <strong id="sessTokChip">${fmtTokens(s.latestUsage?.promptTokens || 0)} / ${fmtTokens(s.totalGenTokens || 0)}</strong></span>
           </div>
           <div style="display:flex;gap:6px;">
-            ${s.stepCount > 1 ? `<button id="jumpBottomBtn" class="btn" type="button" title="捲動至此輪任務最終回覆">⬇️ 最終回覆</button>` : ''}
-            <button id="openLatestRawBtn" class="btn" type="button" title="檢視最後一步的原始 Raw 日誌">📄 原始 Raw 日誌</button>
+            ${s.stepCount > 1 ? `<button id="jumpBottomBtn" class="btn" type="button">${escapeHTML(t('jumpLatest'))}</button>` : ''}
+            <button id="openLatestRawBtn" class="btn" type="button">${escapeHTML(t('openRaw'))}</button>
           </div>
         </header>
         <div id="sessionScroll" class="detail-scroll">
@@ -2110,10 +2619,10 @@
           const allPrior = activeSessionDetail?.priorHistory || [];
           const renderPriorBatch = (fromIdx) => {
             const slice = allPrior.slice(fromIdx);
-            histWrap.innerHTML = slice.map((t, off) => renderTurnItem(t, fromIdx + off)).join('');
+            histWrap.innerHTML = slice.map((turn, off) => renderTurnItem(turn, fromIdx + off)).join('');
             priorRenderedCount = allPrior.length - fromIdx;
             if (fromIdx > 0) {
-              histWrap.insertAdjacentHTML('afterbegin', `<div class="older-turns-bar"><button id="loadEarlierPriorBtn" class="btn active" type="button">📜 展開更早的前 ${fromIdx} 輪歷史</button></div>`);
+              histWrap.insertAdjacentHTML('afterbegin', `<div class="older-turns-bar"><button id="loadEarlierPriorBtn" class="btn active" type="button">${escapeHTML(t('loadEarlierPrior', { n: fromIdx }))}</button></div>`);
               document.getElementById('loadEarlierPriorBtn')?.addEventListener('click', () => renderPriorBatch(0));
             }
             histWrap.querySelectorAll('.copy-hist-btn').forEach(btn => {
@@ -2153,14 +2662,14 @@
           document.getElementById('olderTurnsBar')?.remove();
         } else {
           const txtEl = document.getElementById('olderTurnsCountText');
-          if (txtEl) txtEl.textContent = `尚有前序 ${renderedStartIdx} 步歷史對話未展開`;
+          if (txtEl) txtEl.textContent = t('olderTurnsInfo', { n: renderedStartIdx });
         }
       };
 
       document.getElementById('loadMoreTurnsBtn')?.addEventListener('click', () => prependOlderSlice(100));
       document.getElementById('loadAllTurnsBtn')?.addEventListener('click', () => prependOlderSlice(renderedStartIdx));
     } catch (err) {
-      detailPaneEl.innerHTML = `<div class="empty-state" style="color:var(--err)">載入合併對話失敗：${escapeHTML(err.message)}</div>`;
+      detailPaneEl.innerHTML = `<div class="empty-state" style="color:var(--err)">${escapeHTML(t('loadFail') + err.message)}</div>`;
     }
   }
 
@@ -2181,13 +2690,13 @@
 
       // Update header summary counters
       const stepChip = document.getElementById('sessStepChip');
-      if (stepChip) stepChip.textContent = `${updated.stepCount || 0} 步請求${updated.raterCount ? ` · 🛡️ ${updated.raterCount} 次審查` : ''}`;
+      if (stepChip) stepChip.textContent = `${t('chipStepsVal', { n: updated.stepCount || 0 })}${updated.raterCount ? t('chipStepsRater', { n: updated.raterCount }) : ''}`;
       const timeChip = document.getElementById('sessTimeChip');
       if (timeChip) timeChip.textContent = `${fmtTime(updated.startedAt)} ➔ ${fmtTimeOnly(updated.timestamp)}`;
       const durChip = document.getElementById('sessDurChip');
       if (durChip) durChip.textContent = fmtDur(updated.totalDurationMs);
       const tokChip = document.getElementById('sessTokChip');
-      if (tokChip) tokChip.textContent = `${fmtTokens(updated.latestUsage?.promptTokens || 0)} / 累計產出 ${fmtTokens(updated.totalGenTokens || 0)}`;
+      if (tokChip) tokChip.textContent = `${fmtTokens(updated.latestUsage?.promptTokens || 0)} / ${fmtTokens(updated.totalGenTokens || 0)}`;
 
       if (newTl.length > oldLen) {
         const addedHTML = newTl.slice(oldLen)
@@ -2204,7 +2713,7 @@
           toast.id = 'liveNewToastBtn';
           toast.type = 'button';
           toast.className = 'btn active live-new-toast';
-          toast.textContent = '⬇️ 有新接續對話已補進底部（點擊查看）';
+          toast.textContent = t('liveNewToast');
           toast.addEventListener('click', () => {
             scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: 'smooth' });
             toast.remove();
@@ -2218,31 +2727,33 @@
     }
   }
 
-  function renderTurnItem(t, idx) {
-    const isUser = t.role === 'user' || t.role === 'tool';
-    const roleLabel = t.role === 'tool' ? `🔧 工具回傳 (#${idx + 1})` : (isUser ? `👤 使用者 (#${idx + 1})` : `🤖 模型回覆 (#${idx + 1})`);
+  function renderTurnItem(turn, idx) {
+    const isUser = turn.role === 'user' || turn.role === 'tool';
+    const roleLabel = turn.role === 'tool'
+      ? t('histTurnTool', { n: idx + 1 })
+      : (isUser ? t('histTurnUser', { n: idx + 1 }) : t('histTurnModel', { n: idx + 1 }));
     const cls = isUser ? 'msg-user' : 'msg-model';
-    const thoughtHTML = t.thoughts ? `
+    const thoughtHTML = turn.thoughts ? `
       <details class="acc-inner">
-        <summary>💭 思考過程 (${t.thoughts.length} 字)</summary>
-        <div class="acc-body"><div class="thought-box">${escapeHTML(t.thoughts)}</div></div>
+        <summary>${escapeHTML(t('thinkingTitle', { n: turn.thoughts.length }))}</summary>
+        <div class="acc-body"><div class="thought-box">${escapeHTML(turn.thoughts)}</div></div>
       </details>` : '';
-    const bodyText = t.text ? renderMarkdown(t.text) : '';
-    const actionBtns = t.text ? `
+    const bodyText = turn.text ? renderMarkdown(turn.text) : '';
+    const actionBtns = turn.text ? `
       <div style="display:flex;gap:6px;">
-        <button class="btn toggle-raw-md-btn" type="button" title="切換 Markdown 渲染 / 純文字原始碼">&lt;/&gt; 原始碼</button>
-        <button class="btn copy-hist-btn" data-hist-idx="${idx}" type="button">📋 複製純 Markdown</button>
+        <button class="btn toggle-raw-md-btn" type="button" title="${escapeHTML(t('toggleRawTitle'))}">${escapeHTML(t('toggleRaw'))}</button>
+        <button class="btn copy-hist-btn" data-hist-idx="${idx}" type="button">${escapeHTML(t('copyMd'))}</button>
       </div>` : '';
     return `
       <div class="msg-card ${cls}">
         <div class="msg-head">
-          <span>${roleLabel}</span>
+          <span>${escapeHTML(roleLabel)}</span>
           ${actionBtns}
         </div>
         <div class="msg-body">
           ${thoughtHTML}
-          ${renderToolCalls(t.toolCalls)}
-          ${renderToolResults(t.toolResults)}
+          ${renderToolCalls(turn.toolCalls)}
+          ${renderToolResults(turn.toolResults)}
           ${bodyText}
         </div>
       </div>`;
@@ -2256,7 +2767,7 @@
       el.classList.toggle('selected', isMatch);
       if (isMatch) el.querySelector('.badge-new')?.remove();
     });
-    detailPaneEl.innerHTML = '<div class="empty-state">解析對話紀錄中...</div>';
+    detailPaneEl.innerHTML = `<div class="empty-state">${escapeHTML(t('loadingDetail'))}</div>`;
     try {
       const d = await requestDetailData(id);
       if (selectedId !== id || viewMode !== 'raw') return;
@@ -2267,43 +2778,43 @@
 
       const originBanner = (!d.latestUserText && d.originUserPrompt)
         ? `<div style="margin-bottom:10px;padding:8px 12px;border-radius:7px;background:var(--accent-soft);font-size:12.5px;">
-             <strong>📌 所屬任務原始提問：</strong> ${escapeHTML(d.originUserPrompt)}
+             <strong>${escapeHTML(t('originBanner'))}</strong> ${escapeHTML(d.originUserPrompt)}
            </div>`
         : '';
 
       const userPromptBody = d.latestUserText
         ? renderMarkdown(d.latestUserText)
-        : (d.latestToolResults?.length ? '<span style="color:var(--text-muted);font-size:12.5px;">（此步驟為 Agent 自動回傳工具執行結果給模型繼續推理）</span>' : '<span style="color:var(--text-muted)">（無文字內容）</span>');
+        : (d.latestToolResults?.length ? `<span style="color:var(--text-muted);font-size:12.5px;">${escapeHTML(t('autoToolHint'))}</span>` : `<span style="color:var(--text-muted)">${escapeHTML(t('noText'))}</span>`);
 
       const thoughtAcc = d.responseThoughts ? `
         <details class="acc-inner">
-          <summary>💭 模型思考過程 Thinking${d.usage?.thoughtTokens ? `（${d.usage.thoughtTokens} tokens）` : ''}</summary>
+          <summary>${escapeHTML(d.usage?.thoughtTokens ? t('thinkingTokTitle', { n: d.usage.thoughtTokens }) : t('thinkingTitle', { n: d.responseThoughts.length }))}</summary>
           <div class="acc-body"><div class="thought-box">${escapeHTML(d.responseThoughts)}</div></div>
         </details>` : '';
 
       const errBox = d.errorMessage ? `
         <div class="msg-card msg-err" style="margin-bottom:12px;">
-          <div class="msg-head" style="color:var(--err)">❌ 錯誤訊息 (HTTP ${d.status || 'Error'})</div>
+          <div class="msg-head" style="color:var(--err)">${escapeHTML(t('errMsgTitle', { st: d.status || 'Error' }))}</div>
           <div class="msg-body"><pre class="plain-prompt">${escapeHTML(d.errorMessage)}</pre></div>
         </div>` : '';
 
       const historyAcc = (d.historyTurns && d.historyTurns.length > 0) ? `
         <details class="acc">
-          <summary>📜 展開前序多輪對話歷史（共 ${d.historyTurns.length} 輪上下文）</summary>
+          <summary>${escapeHTML(t('histAccSummary', { n: d.historyTurns.length }))}</summary>
           <div class="acc-body">
             <div class="hist-list">
-              ${d.historyTurns.map((t, i) => renderTurnItem(t, i)).join('')}
+              ${d.historyTurns.map((turn, i) => renderTurnItem(turn, i)).join('')}
             </div>
           </div>
         </details>` : '';
 
       const sysAndToolsAcc = (d.systemPrompt || (d.declaredTools && d.declaredTools.length > 0)) ? `
         <details class="acc">
-          <summary>⚙️ System Prompt、HTTP Headers 與工具宣告（${(d.declaredTools || []).length} 個工具）</summary>
+          <summary>${escapeHTML(t('sysAndToolsFullSummary', { n: (d.declaredTools || []).length }))}</summary>
           <div class="acc-body">
-            ${d.declaredTools?.length ? `<div style="margin-bottom:10px;"><strong>可用工具：</strong> ${d.declaredTools.map(t => `<code>${escapeHTML(t)}</code>`).join(' ')}</div>` : ''}
+            ${d.declaredTools?.length ? `<div style="margin-bottom:10px;"><strong>${escapeHTML(t('availTools'))}</strong> ${d.declaredTools.map(toolName => `<code>${escapeHTML(toolName)}</code>`).join(' ')}</div>` : ''}
             ${d.headers ? `<details class="acc-inner"><summary>HTTP Request Headers</summary><div class="acc-body"><pre class="tool-pre">${escapeHTML(JSON.stringify(d.headers, null, 2))}</pre></div></details>` : ''}
-            ${d.systemPrompt ? `<details class="acc-inner"><summary>System Instruction (${d.systemPrompt.length} 字)</summary><div class="acc-body"><pre class="tool-pre">${escapeHTML(d.systemPrompt)}</pre></div></details>` : ''}
+            ${d.systemPrompt ? `<details class="acc-inner"><summary>${escapeHTML(t('sysInstruction', { n: d.systemPrompt.length }))}</summary><div class="acc-body"><pre class="tool-pre">${escapeHTML(d.systemPrompt)}</pre></div></details>` : ''}
           </div>
         </details>` : '';
 
@@ -2311,25 +2822,25 @@
         <header class="detail-header">
           <div class="meta-chips">
             <span class="meta-chip">ID: <strong>${escapeHTML(d.shortId)}</strong></span>
-            <span class="meta-chip">時間: <strong>${escapeHTML(fmtTime(d.timestamp))}</strong></span>
-            <span class="meta-chip">來源 IP: <strong>${escapeHTML(d.clientIp || '本機/未知')}</strong></span>
+            <span class="meta-chip">${escapeHTML(t('chipTime'))} <strong>${escapeHTML(fmtTime(d.timestamp))}</strong></span>
+            <span class="meta-chip">${escapeHTML(t('chipIP'))} <strong>${escapeHTML(d.clientIp || t('ipUnknown'))}</strong></span>
             <span class="meta-chip">API Key: <strong>${escapeHTML(d.apiKey || '-')}</strong></span>
-            <span class="meta-chip">模型: <strong>${escapeHTML(modelInfo)}${d.thinkingLevel ? ` (${escapeHTML(d.thinkingLevel)})` : ''}</strong></span>
-            ${d.accountLabel ? `<span class="meta-chip">轉發帳號: <strong>${escapeHTML(d.accountLabel)}</strong></span>` : ''}
-            <span class="meta-chip">耗時: <strong>${fmtDur(d.durationMs)}</strong></span>
-            <span class="meta-chip">Tokens: <strong>輸入 ${d.usage?.promptTokens || 0} / 思考 ${d.usage?.thoughtTokens || 0} / 輸出 ${d.usage?.completionTokens || 0}</strong></span>
+            <span class="meta-chip">${escapeHTML(t('chipModel'))} <strong>${escapeHTML(modelInfo)}${d.thinkingLevel ? ` (${escapeHTML(d.thinkingLevel)})` : ''}</strong></span>
+            ${d.accountLabel ? `<span class="meta-chip">${escapeHTML(t('chipAcc'))} <strong>${escapeHTML(d.accountLabel)}</strong></span>` : ''}
+            <span class="meta-chip">${escapeHTML(t('chipDur'))} <strong>${fmtDur(d.durationMs)}</strong></span>
+            <span class="meta-chip">${escapeHTML(t('chipTokens'))} <strong>${escapeHTML(t('chipTokensVal', { i: d.usage?.promptTokens || 0, th: d.usage?.thoughtTokens || 0, o: d.usage?.completionTokens || 0 }))}</strong></span>
           </div>
           <div style="display:flex;gap:6px;">
-            <button id="openRawBtn" class="btn" type="button">📄 原始 Raw 日誌</button>
+            <button id="openRawBtn" class="btn" type="button">${escapeHTML(t('openRaw'))}</button>
           </div>
         </header>
         <div class="detail-scroll">
           <section class="msg-card msg-user">
             <div class="msg-head">
-              <span>👤 發送端 Request（本輪提問 / 輸入）</span>
+              <span>${escapeHTML(t('reqInputTitle'))}</span>
               <div style="display:flex;gap:6px;">
-                <button class="btn toggle-raw-md-btn" type="button" title="切換 Markdown 渲染 / 純文字原始碼">&lt;/&gt; 原始碼</button>
-                <button class="btn copy-btn" data-copy="req" type="button">📋 複製純 Markdown</button>
+                <button class="btn toggle-raw-md-btn" type="button" title="${escapeHTML(t('toggleRawTitle'))}">${escapeHTML(t('toggleRaw'))}</button>
+                <button class="btn copy-btn" data-copy="req" type="button">${escapeHTML(t('copyMd'))}</button>
               </div>
             </div>
             <div class="msg-body">
@@ -2343,10 +2854,10 @@
 
           <section class="msg-card msg-model">
             <div class="msg-head">
-              <span>🤖 模型回覆 Response</span>
+              <span>${escapeHTML(t('modelReplyTitle'))}</span>
               <div style="display:flex;gap:6px;">
-                <button class="btn toggle-raw-md-btn" type="button" title="切換 Markdown 渲染 / 純文字原始碼">&lt;/&gt; 原始碼</button>
-                <button class="btn copy-btn" data-copy="resp" type="button">📋 複製純 Markdown</button>
+                <button class="btn toggle-raw-md-btn" type="button" title="${escapeHTML(t('toggleRawTitle'))}">${escapeHTML(t('toggleRaw'))}</button>
+                <button class="btn copy-btn" data-copy="resp" type="button">${escapeHTML(t('copyMd'))}</button>
               </div>
             </div>
             <div class="msg-body">
@@ -2379,7 +2890,7 @@
       detailPaneEl.querySelectorAll('.copy-code-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
           const code = decodeURIComponent(btn.dataset.code || '');
-          if (await copyTextToClipboard(code)) flashCopied(btn, '✓ 已複製');
+          if (await copyTextToClipboard(code)) flashCopied(btn, t('copiedShort'));
         });
       });
 
@@ -2389,26 +2900,26 @@
           if (!card) return;
           const isRaw = card.classList.toggle('show-raw-md');
           btn.classList.toggle('active', isRaw);
-          btn.textContent = isRaw ? '👁️ 渲染預覽' : '</> 原始碼';
+          btn.textContent = isRaw ? t('togglePreview') : t('toggleRaw');
         });
       });
 
       document.getElementById('openRawBtn')?.addEventListener('click', () => openRawModal(id, false));
     } catch (err) {
-      detailPaneEl.innerHTML = `<div class="empty-state" style="color:var(--err)">載入明細失敗：${escapeHTML(err.message)}</div>`;
+      detailPaneEl.innerHTML = `<div class="empty-state" style="color:var(--err)">${escapeHTML(t('loadFail') + err.message)}</div>`;
     }
   }
 
   async function openRawModal(id, full) {
     currentRawModalLogId = id;
-    document.getElementById('rawDialogTitle').textContent = `原始日誌：${id}.log`;
-    rawPre.textContent = '載入中...';
+    document.getElementById('rawDialogTitle').textContent = t('rawModalTitle', { id });
+    rawPre.textContent = t('loading');
     if (!rawDialog.open) rawDialog.showModal();
     try {
       const res = await apiGet('raw', { id, full: full ? '1' : '0' });
       rawPre.textContent = await res.text();
     } catch (err) {
-      rawPre.textContent = '讀取失敗：' + err.message;
+      rawPre.textContent = t('readFail') + err.message;
     }
   }
 
@@ -2442,16 +2953,37 @@
   const autoBtn = document.getElementById('autoBtn');
   function updateWSBadge() {
     if (!autoRefresh) {
-      autoBtn.textContent = '⏸ 已暫停';
+      autoBtn.textContent = t('wsPaused');
       autoBtn.classList.remove('active');
     } else if (wsReady) {
-      autoBtn.textContent = '🟢 即時 (WS)';
+      autoBtn.textContent = t('wsLive');
       autoBtn.classList.add('active');
     } else {
-      autoBtn.textContent = '🟡 HTTP 備援';
+      autoBtn.textContent = t('wsFallback');
       autoBtn.classList.add('active');
     }
   }
+
+  function rerenderAllForLang() {
+    applyStaticI18n();
+    updateModeTabCounts();
+    updateWSBadge();
+    if (lastQuotaData) renderQuotaPanel(lastQuotaData);
+    renderSidebarFromMemory(false);
+    if (viewMode === 'merged' && selectedSessionId) {
+      selectSession(selectedSessionId);
+    } else if (viewMode === 'raw' && selectedId) {
+      selectLog(selectedId);
+    }
+  }
+
+  const LANG_ORDER = ['zh-TW', 'zh-CN', 'en'];
+  document.getElementById('langBtn')?.addEventListener('click', () => {
+    const idx = LANG_ORDER.indexOf(currentLang);
+    currentLang = LANG_ORDER[(idx + 1) % LANG_ORDER.length];
+    try { localStorage.setItem('cpa-rv-lang', currentLang); } catch (_) {}
+    rerenderAllForLang();
+  });
 
   autoBtn.addEventListener('click', () => {
     autoRefresh = !autoRefresh;
@@ -2581,6 +3113,8 @@
     if (!document.hidden) refreshVisibleRelativeTimes();
   }, 10000);
 
+  applyStaticI18n();
+  updateModeTabCounts();
   connectWebSocket();
 })();
 </script>

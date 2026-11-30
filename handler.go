@@ -164,8 +164,8 @@ func handleRPCMethod(method string, reqPayload []byte) ([]byte, error) {
 			Resources: []rpcRoute{
 				{
 					Path:        "/ui",
-					Menu:        "對話紀錄檢視",
-					Description: "以聊天室排版即時檢視各 API Key 發送的 Request 提問與模型 Response 回覆",
+					Menu:        "Request Viewer",
+					Description: "Real-time chat-style viewer for API key requests, tool calls, and model responses",
 				},
 			},
 			Routes: []rpcRoute{
