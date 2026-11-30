@@ -1,0 +1,11 @@
+# Compiled plugin binaries & CGO headers
+*.so
+*.dylib
+*.dll
+*.h
+dist/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.tmp

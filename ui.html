@@ -1,0 +1,2588 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLIProxyAPI 對話紀錄檢視器</title>
+<style>
+  :root {
+    --bg-app: #0f141c;
+    --bg-panel: #161d27;
+    --bg-card: #1d2633;
+    --bg-card-hover: #243040;
+    --bg-card-active: #1e324a;
+    --bg-user: #192b42;
+    --bg-model: #1a222d;
+    --bg-code: #0b0f15;
+    --border: #2a3647;
+    --border-active: #3b82f6;
+    --text-main: #e6edf3;
+    --text-muted: #8b9bb0;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --ok: #10b981;
+    --ok-bg: rgba(16, 185, 129, 0.15);
+    --err: #ef4444;
+    --err-bg: rgba(239, 68, 68, 0.16);
+    --warn: #f59e0b;
+    --warn-bg: rgba(245, 158, 11, 0.15);
+    --purple: #a855f7;
+    --purple-bg: rgba(168, 85, 247, 0.15);
+  }
+  html[data-theme="light"] {
+    --bg-app: #f3f6fa;
+    --bg-panel: #ffffff;
+    --bg-card: #f8fafc;
+    --bg-card-hover: #eef2f7;
+    --bg-card-active: #e6f0ff;
+    --bg-user: #eaf3ff;
+    --bg-model: #ffffff;
+    --bg-code: #f1f5f9;
+    --border: #dbe3ee;
+    --border-active: #2563eb;
+    --text-main: #0f172a;
+    --text-muted: #64748b;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg-app);
+    color: var(--text-main);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  /* Auth Banner */
+  .auth-bar {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--warn-bg);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .auth-bar.visible { display: flex; }
+  .auth-bar input {
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    width: 260px;
+  }
+  /* Main Split Layout */
+  .layout {
+    display: grid;
+    grid-template-columns: 390px 1fr;
+    flex: 1;
+    min-height: 0;
+  }
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: 320px 1fr; }
+  }
+  /* Left Sidebar */
+  .sidebar {
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+  .toolbar {
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .toolbar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .toolbar-title {
+    font-weight: 700;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .count-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .search-input, .select-input {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 13px;
+    outline: none;
+  }
+  .search-input:focus, .select-input:focus {
+    border-color: var(--border-active);
+  }
+  .filters-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 82px;
+    gap: 6px;
+  }
+  .btn {
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--bg-card-hover); }
+  .btn.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .req-list {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 8px;
+    display: block;
+    min-width: 0;
+  }
+  /* Quota Estimation Box */
+  details.quota-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    margin-top: 2px;
+  }
+  details.quota-box > summary {
+    padding: 8px 10px;
+    min-height: 38px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .quota-bars-mini {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    min-width: 0;
+  }
+  .q-mini-col {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .q-mini-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .q-mini-top strong { color: var(--text-main); }
+  .q-track {
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.18);
+    overflow: hidden;
+  }
+  .q-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--ok);
+    transition: width 0.25s ease;
+  }
+  .q-fill.warn { background: var(--warn); }
+  .q-fill.danger { background: var(--err); }
+  .quota-detail-body {
+    padding: 10px 11px;
+    border-top: 1px solid var(--border);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .quota-stat-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    color: var(--text-main);
+  }
+  /* Day Group Accordion in Sidebar */
+  details.day-group {
+    margin-bottom: 8px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: rgba(148, 163, 184, 0.03);
+    min-width: 0;
+    max-width: 100%;
+  }
+  details.day-group:last-child { margin-bottom: 0; }
+  details.day-group > summary {
+    padding: 8px 11px;
+    min-height: 36px;
+    font-size: 12.5px;
+    font-weight: 700;
+    background: var(--bg-panel);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+  details.day-group[open] > summary {
+    border-bottom: 1px solid var(--border);
+    border-radius: 8px 8px 0 0;
+  }
+  .day-group-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .day-group-meta {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    padding: 1px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .day-group-items {
+    padding: 7px;
+    min-width: 0;
+  }
+  .req-slot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr;
+    margin-bottom: 7px;
+    min-width: 0;
+    transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), margin-bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .req-slot:last-child { margin-bottom: 0; }
+  .req-slot-inner {
+    min-height: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .req-slot.slot-collapsed {
+    grid-template-rows: 0fr;
+    margin-bottom: 0;
+  }
+  .req-slot.slot-collapsed > .req-slot-inner,
+  .req-slot.slot-expanding > .req-slot-inner {
+    overflow: hidden;
+  }
+  .req-item {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    margin-bottom: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .req-item:hover { background: var(--bg-card-hover); }
+  .req-item.selected {
+    background: var(--bg-card-active);
+    border-color: var(--border-active);
+  }
+  .req-item.card-hidden {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  @keyframes flashNewCard {
+    0% { box-shadow: 0 0 0 2px var(--ok), 0 0 18px rgba(16, 185, 129, 0.42); border-color: var(--ok); }
+    65% { box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35), 0 0 8px rgba(16, 185, 129, 0.18); }
+    100% { box-shadow: none; }
+  }
+  .req-item.card-revealing {
+    transition: opacity 0.36s cubic-bezier(0.16, 1, 0.3, 1), transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), background 0.12s, border-color 0.12s;
+    animation: flashNewCard 1.5s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .req-slot { transition-duration: 0.05s; }
+    .req-item.card-hidden { transform: none; }
+    .req-item.card-revealing { transition-duration: 0.1s; animation: none; }
+  }
+  .req-row1 {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    min-width: 0;
+  }
+  .req-time {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+    line-height: 1.5;
+  }
+  .badges {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 5px;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .badge-ok { background: var(--ok-bg); color: var(--ok); }
+  .badge-err { background: var(--err-bg); color: var(--err); }
+  .badge-model {
+    background: var(--accent-soft);
+    color: var(--accent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .badge-think { background: var(--purple-bg); color: var(--purple); }
+  .badge-rater { background: var(--warn-bg); color: var(--warn); }
+  .badge-new {
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    color: #ffffff;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    padding: 1px 6px;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.45);
+  }
+  .badge-ip { background: rgba(148, 163, 184, 0.14); color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .req-preview {
+    font-size: 13px;
+    line-height: 1.42;
+    color: var(--text-main);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    max-width: 100%;
+    margin: 4px 0 6px;
+  }
+  .req-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-muted);
+    gap: 6px;
+    min-width: 0;
+  }
+  /* Right Detail Panel */
+  .detail-pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .empty-state {
+    margin: auto;
+    text-align: center;
+    color: var(--text-muted);
+    padding: 32px;
+  }
+  .detail-header {
+    padding: 12px 20px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .meta-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .meta-chip {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    padding: 3px 9px;
+    border-radius: 6px;
+    color: var(--text-muted);
+  }
+  .meta-chip strong { color: var(--text-main); font-weight: 600; }
+  .detail-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px 24px 48px;
+    display: block;
+  }
+  .detail-scroll > * + * {
+    margin-top: 18px;
+  }
+  /* Message Cards */
+  .msg-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .msg-user { background: var(--bg-user); border-color: rgba(59, 130, 246, 0.35); }
+  .msg-model { background: var(--bg-model); }
+  .msg-err { background: var(--err-bg); border-color: rgba(239, 68, 68, 0.4); }
+  .msg-head {
+    padding: 10px 16px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 11px 11px 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .msg-body {
+    padding: 16px 18px 20px;
+    font-size: 14.5px;
+    line-height: 1.72;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .plain-prompt {
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    font-family: inherit;
+    font-size: 14.5px;
+    line-height: 1.72;
+    margin: 0;
+    padding-bottom: 2px;
+  }
+  /* Markdown rendered content (GFM) */
+  .md-content > *:first-child { margin-top: 0; }
+  .md-content > *:last-child { margin-bottom: 0; }
+  .md-content p { margin: 0 0 11px; }
+  .md-content h1, .md-content h2, .md-content h3, .md-content h4, .md-content h5, .md-content h6 {
+    margin: 16px 0 8px;
+    line-height: 1.38;
+    font-weight: 700;
+  }
+  .md-content h1 { font-size: 1.38em; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+  .md-content h2 { font-size: 1.22em; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+  .md-content h3 { font-size: 1.1em; }
+  .md-content ul, .md-content ol { margin: 6px 0 12px; padding-left: 24px; }
+  .md-content li { margin-bottom: 4px; }
+  .md-content li > p { margin-bottom: 6px; }
+  .md-content a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+  .md-content code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.8px;
+    background: rgba(148, 163, 184, 0.18);
+    padding: 1.5px 5.5px;
+    border-radius: 4px;
+  }
+  .code-block-card {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 10px 0;
+    overflow: hidden;
+  }
+  .code-block-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 12px;
+    background: rgba(148, 163, 184, 0.08);
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .md-content pre {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    overflow-x: auto;
+    margin: 10px 0;
+  }
+  .code-block-card pre {
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+  }
+  .md-content pre code {
+    background: none;
+    padding: 0;
+    font-size: 12.8px;
+    line-height: 1.55;
+    white-space: pre;
+  }
+  .md-content blockquote {
+    margin: 10px 0;
+    padding: 8px 14px;
+    border-left: 3px solid var(--accent);
+    background: rgba(148, 163, 184, 0.08);
+    border-radius: 0 6px 6px 0;
+    color: var(--text-muted);
+  }
+  .md-content table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 12px 0;
+    font-size: 13.5px;
+    display: block;
+    overflow-x: auto;
+  }
+  .md-content th, .md-content td {
+    border: 1px solid var(--border);
+    padding: 7px 12px;
+    text-align: left;
+  }
+  .md-content th {
+    background: rgba(148, 163, 184, 0.12);
+    font-weight: 700;
+  }
+  .md-content tr:nth-child(even) td {
+    background: rgba(148, 163, 184, 0.04);
+  }
+  .md-content hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 14px 0;
+  }
+  .raw-md-source {
+    display: none;
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+  }
+  .msg-card.show-raw-md .md-rendered-view { display: none; }
+  .msg-card.show-raw-md .raw-md-source { display: block; }
+  /* Modern native <details>/<summary> accordions (per modern-web-guidance) */
+  details.acc {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  details.acc-inner {
+    background: rgba(148, 163, 184, 0.06);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }
+  details > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 15px;
+    min-height: 44px;
+    line-height: 1.5;
+    font-size: 13.5px;
+    font-weight: 600;
+    border-radius: 9px;
+    cursor: pointer;
+    user-select: none;
+  }
+  details[open] > summary {
+    border-radius: 9px 9px 0 0;
+  }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary:hover { background: var(--bg-card-hover); }
+  details > summary::before {
+    content: "";
+    inline-size: 0.9em;
+    block-size: 0.9em;
+    flex-shrink: 0;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+    rotate: -90deg;
+    transition: rotate 0.18s ease;
+  }
+  details[open] > summary::before { rotate: 0deg; }
+  .acc-body {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .thought-box {
+    white-space: pre-wrap;
+    color: var(--text-muted);
+    font-size: 12.8px;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .tool-card {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .tool-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--warn);
+    margin-bottom: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .tool-pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    max-height: 260px;
+    overflow-y: auto;
+    color: var(--text-main);
+  }
+  .hist-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .raw-modal {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-panel);
+    color: var(--text-main);
+    width: min(92vw, 1080px);
+    height: 82vh;
+    padding: 0;
+  }
+  .raw-modal::backdrop { background: rgba(0, 0, 0, 0.6); }
+  .raw-modal-inner {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .raw-pre {
+    flex: 1;
+    margin: 0;
+    padding: 14px;
+    overflow: auto;
+    background: var(--bg-code);
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  /* Segmented View Mode Switch */
+  .mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+  }
+  .mode-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 0.15s, color 0.15s;
+  }
+  .mode-tab:hover { color: var(--text-main); }
+  .mode-tab.active {
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .badge-steps {
+    background: var(--purple-bg);
+    color: var(--purple);
+    font-weight: 700;
+  }
+  .req-origin {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 5px;
+    opacity: 0.88;
+  }
+  /* Continuous Thread Inline Rows (Safety Rater / Tool Output / Compaction) */
+  details.safety-inline {
+    margin-bottom: 12px;
+    border: 1px dashed var(--border);
+    border-radius: 9px;
+    background: rgba(148, 163, 184, 0.05);
+    font-size: 12px;
+  }
+  details.safety-inline.safety-ok {
+    border-color: rgba(16, 185, 129, 0.32);
+    background: rgba(16, 185, 129, 0.05);
+  }
+  details.safety-inline.safety-warn {
+    border-color: rgba(245, 158, 11, 0.45);
+    background: var(--warn-bg);
+  }
+  details.safety-inline.safety-err {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: var(--err-bg);
+  }
+  details.safety-inline > summary {
+    padding: 7px 12px;
+    min-height: 34px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  details.safety-inline.safety-ok > summary { color: var(--ok); }
+  details.safety-inline.safety-warn > summary { color: var(--warn); }
+  details.safety-inline.safety-err > summary { color: var(--err); }
+  .safety-body {
+    padding: 10px 12px;
+    border-top: 1px dashed var(--border);
+    color: var(--text-main);
+  }
+  .safety-stage-row {
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+  }
+  .safety-stage-row:last-child { margin-bottom: 0; }
+  .step-meta-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+  .step-raw-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--accent);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    cursor: pointer;
+  }
+  .step-raw-btn:hover { background: var(--accent-soft); }
+  .older-turns-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+    margin-bottom: 14px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    border: 1px dashed var(--border);
+  }
+  .live-new-toast {
+    position: sticky;
+    bottom: 10px;
+    margin: 0 auto;
+    width: fit-content;
+    z-index: 10;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+</style>
+</head>
+<body>
+
+<div id="authBar" class="auth-bar">
+  <span>🔑 請輸入 CLIProxyAPI 管理金鑰（Management Key）以讀取日誌：</span>
+  <input id="mgmtKeyInput" type="text" style="-webkit-text-security:disc;" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" placeholder="輸入管理金鑰...">
+  <button class="btn active" id="saveKeyBtn" type="button">連線並記住</button>
+</div>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="toolbar">
+      <div class="toolbar-top">
+        <div class="toolbar-title">
+          <span>💬 對話紀錄檢視</span>
+          <span id="totalBadge" class="count-pill">0</span>
+        </div>
+        <div style="display:flex;gap:5px;">
+          <button id="toggleDaysBtn" class="btn" type="button" title="全部展開或收合各日期分組">📂 全開</button>
+          <button id="autoBtn" class="btn active" type="button" title="WebSocket 雙向即時推送連線狀態（點擊可暫停/恢復即時補進）">🟡 連線中</button>
+          <button id="refreshBtn" class="btn" type="button" title="立即重新同步">↻</button>
+        </div>
+      </div>
+      <div class="mode-switch" role="tablist" aria-label="檢視模式切換">
+        <button id="mergeModeBtn" class="mode-tab active" type="button" title="將同一個對話視窗的連續提問、工具步驟與安全審查合併為單一接續對話框">💬 合併任務對話</button>
+        <button id="rawModeBtn" class="mode-tab" type="button" title="切換回原本逐筆獨立 HTTP API 請求列表">📄 逐筆原始請求</button>
+      </div>
+      <input id="searchInput" class="search-input" type="search" name="cpa_rv_filter_query" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" data-form-type="other" readonly placeholder="搜尋提問、回覆內容、來源 IP、Request ID...">
+      <div class="filters-row">
+        <select id="keyFilter" class="select-input" aria-label="篩選 API Key">
+          <option value="all">全部 API Key</option>
+        </select>
+        <select id="modelFilter" class="select-input" aria-label="篩選模型">
+          <option value="all">全部模型</option>
+        </select>
+        <select id="statusFilter" class="select-input" aria-label="篩選狀態">
+          <option value="all">全部</option>
+          <option value="ok">成功</option>
+          <option value="error">錯誤</option>
+        </select>
+      </div>
+      <details id="quotaBox" class="quota-box">
+        <summary title="點擊展開 5 小時與 7 天週額度推估明細與基準校準">
+          <div class="quota-bars-mini">
+            <div class="q-mini-col">
+              <div class="q-mini-top"><span>⏱ 5 小時推估</span><strong id="q5hPct">--%</strong></div>
+              <div class="q-track"><div id="q5hBar" class="q-fill" style="width:0%"></div></div>
+            </div>
+            <div class="q-mini-col">
+              <div class="q-mini-top"><span>📅 週額度推估</span><strong id="q7dPct">--%</strong></div>
+              <div class="q-track"><div id="q7dBar" class="q-fill" style="width:0%"></div></div>
+            </div>
+          </div>
+        </summary>
+        <div id="quotaDetailBody" class="quota-detail-body">計算中...</div>
+      </details>
+    </div>
+    <div id="reqList" class="req-list">
+      <div class="empty-state">載入中...</div>
+    </div>
+  </aside>
+
+  <main id="detailPane" class="detail-pane">
+    <div class="empty-state">👈 請從左側點選任一筆 API 請求，即可直接閱讀對話內容與模型回覆</div>
+  </main>
+</div>
+
+<dialog id="rawDialog" class="raw-modal">
+  <div class="raw-modal-inner">
+    <div class="detail-header">
+      <strong id="rawDialogTitle">原始日誌內容</strong>
+      <div style="display:flex;gap:8px;">
+        <button id="loadFullRawBtn" class="btn" type="button">載入完整檔案</button>
+        <button id="closeRawBtn" class="btn active" type="button">關閉 (Esc)</button>
+      </div>
+    </div>
+    <pre id="rawPre" class="raw-pre"></pre>
+  </div>
+</dialog>
+
+<script>
+/*__MARKED_JS__*/
+</script>
+<script>
+(() => {
+  // Sync theme with CPA Management Center (cli-proxy-theme)
+  function syncTheme() {
+    try {
+      const raw = localStorage.getItem('cli-proxy-theme');
+      if (raw && raw.includes('light')) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      } else {
+        document.documentElement.removeAttribute('data-theme');
+      }
+    } catch (_) {}
+  }
+  syncTheme();
+  window.addEventListener('storage', syncTheme);
+
+  // Auto-read Management Key from same-origin CPA Management Center localStorage ('cli-proxy-auth')
+  function deobfuscateCPAMC(val) {
+    if (!val) return null;
+    try {
+      const v2 = 'enc::v2::', v1 = 'enc::v1::', salt = 'cli-proxy-api-webui::secure-storage';
+      if (!val.startsWith(v2) && !val.startsWith(v1)) return JSON.parse(val);
+      const isV1 = val.startsWith(v1);
+      const keyStr = isV1 ? `${salt}|${location.host}|${navigator.userAgent}` : `${salt}|${location.host}`;
+      const keyBytes = new TextEncoder().encode(keyStr);
+      const bin = atob(val.slice(9));
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        out[i] = bin.charCodeAt(i) ^ keyBytes[i % keyBytes.length];
+      }
+      const decoded = new TextDecoder().decode(out);
+      return JSON.parse(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getManagementKey() {
+    try {
+      const own = localStorage.getItem('cpa-rv-mgmt-key');
+      if (own) return own;
+      const rawAuth = localStorage.getItem('cli-proxy-auth');
+      const parsed = deobfuscateCPAMC(rawAuth);
+      const k = parsed?.state?.managementKey || parsed?.managementKey;
+      if (k) return k;
+    } catch (_) {}
+    return '';
+  }
+
+  let mgmtKey = getManagementKey();
+  let selectedId = '';
+  let autoRefresh = true;
+  let knownKeys = new Set();
+  let knownModels = new Set();
+
+  const authBar = document.getElementById('authBar');
+  const mgmtKeyInput = document.getElementById('mgmtKeyInput');
+  const reqListEl = document.getElementById('reqList');
+  const detailPaneEl = document.getElementById('detailPane');
+  const totalBadgeEl = document.getElementById('totalBadge');
+  const searchInput = document.getElementById('searchInput');
+  const keyFilter = document.getElementById('keyFilter');
+  const modelFilter = document.getElementById('modelFilter');
+  const statusFilter = document.getElementById('statusFilter');
+  const rawDialog = document.getElementById('rawDialog');
+  const rawPre = document.getElementById('rawPre');
+
+  document.getElementById('saveKeyBtn').addEventListener('click', () => {
+    const v = mgmtKeyInput.value.trim();
+    if (!v) return;
+    mgmtKey = v;
+    try { localStorage.setItem('cpa-rv-mgmt-key', v); } catch (_) {}
+    authBar.classList.remove('visible');
+    connectWebSocket();
+  });
+  mgmtKeyInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('saveKeyBtn').click();
+  });
+
+  async function apiRequest(method, path, params = {}) {
+    if (!mgmtKey) mgmtKey = getManagementKey();
+    const qs = new URLSearchParams(params).toString();
+    const url = `/v0/management/plugins/request-viewer/${path}${qs ? '?' + qs : ''}`;
+    const res = await fetch(url, {
+      method,
+      headers: mgmtKey ? { 'Authorization': `Bearer ${mgmtKey}` } : {}
+    });
+    if (res.status === 401 || res.status === 403) {
+      authBar.classList.add('visible');
+      throw new Error('需要管理金鑰驗證 (401)');
+    }
+    authBar.classList.remove('visible');
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error(t || `HTTP ${res.status}`);
+    }
+    return res;
+  }
+
+  function apiGet(path, params = {}) {
+    return apiRequest('GET', path, params);
+  }
+
+  function escapeHTML(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // Universal clipboard copy helper (works in iframes and fallback contexts)
+  async function copyTextToClipboard(text) {
+    const str = String(text ?? '');
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(str);
+        return true;
+      }
+    } catch (_) {}
+    const ta = document.createElement('textarea');
+    ta.value = str;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      document.body.removeChild(ta);
+    }
+  }
+
+  // Configure Marked for full GitHub Flavored Markdown (GFM) with strict XSS escaping
+  if (typeof marked !== 'undefined' && marked.use) {
+    marked.use({
+      gfm: true,
+      breaks: true,
+      renderer: {
+        html(token) {
+          const raw = typeof token === 'string' ? token : (token.raw || token.text || '');
+          return escapeHTML(raw);
+        },
+        link(token) {
+          const href = String((typeof token === 'object' ? token.href : '') || '');
+          const label = (typeof token === 'object' && token.tokens && this.parser)
+            ? this.parser.parseInline(token.tokens)
+            : escapeHTML((typeof token === 'object' ? token.text : '') || href);
+          if (!/^(https?:|mailto:)/i.test(href)) {
+            return label;
+          }
+          return `<a href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        },
+        code(token) {
+          const codeText = typeof token === 'string' ? token : (token.text || '');
+          const lang = (typeof token === 'object' ? (token.lang || '') : '').trim();
+          const encoded = encodeURIComponent(codeText);
+          return `
+            <div class="code-block-card">
+              <div class="code-block-bar">
+                <span>${escapeHTML(lang || 'code')}</span>
+                <button class="btn copy-code-btn" data-code="${encoded}" type="button" style="padding:2px 8px;font-size:11px;">複製程式碼</button>
+              </div>
+              <pre><code>${escapeHTML(codeText)}</code></pre>
+            </div>`;
+        }
+      }
+    });
+  }
+
+  function renderMarkdown(src) {
+    if (!src) return '<span style="color:var(--text-muted)">（無文字內容）</span>';
+    const raw = String(src).replace(/\r\n/g, '\n');
+    let html = '';
+    if (typeof marked !== 'undefined' && marked.parse) {
+      html = marked.parse(raw);
+    } else {
+      html = `<pre class="plain-prompt">${escapeHTML(raw)}</pre>`;
+    }
+    return `
+      <div class="md-rendered-view md-content">${html}</div>
+      <pre class="raw-md-source">${escapeHTML(raw)}</pre>`;
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '';
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    } catch (_) { return iso; }
+  }
+
+  function fmtDur(ms) {
+    if (!ms || ms <= 0) return '-';
+    return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
+  }
+
+  function fmtTokens(n) {
+    if (!n) return '0';
+    if (n >= 1000000) return `${(n / 1000000).toFixed(2)}M`;
+    return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+  }
+
+  function fmtTimeOnly(iso) {
+    if (!iso) return '';
+    try {
+      const d = new Date(iso);
+      return d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    } catch (_) { return iso; }
+  }
+
+  function fmtCardTime(iso, nowMs = Date.now()) {
+    const base = fmtTimeOnly(iso);
+    if (!base) return '';
+    const tsMs = Date.parse(iso);
+    if (Number.isNaN(tsMs)) return base;
+    const diffSec = Math.floor((nowMs - tsMs) / 1000);
+    // Do not display relative suffix when >= 12 hours (43200 seconds)
+    if (diffSec >= 43200) return base;
+    const s = Math.max(1, diffSec);
+    if (s < 60) return `${base} (${s}秒前)`;
+    if (s < 3600) return `${base} (${Math.floor(s / 60)}分鐘前)`;
+    return `${base} (${Math.floor(s / 3600)}小時前)`;
+  }
+
+  function refreshVisibleRelativeTimes() {
+    const nowMs = Date.now();
+    reqListEl.querySelectorAll('.req-time[data-ts]').forEach(el => {
+      el.textContent = fmtCardTime(el.dataset.ts, nowMs);
+    });
+  }
+
+  function dayKeyAndLabel(iso) {
+    const weekdays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+    try {
+      const d = new Date(iso);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const key = `${y}-${m}-${day}`;
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const yest = new Date(now.getTime() - 86400000);
+      const yestKey = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+      const wk = weekdays[d.getDay()];
+      if (key === todayKey) return { key, label: `今天 · ${m}/${day} (${wk})` };
+      if (key === yestKey) return { key, label: `昨天 · ${m}/${day} (${wk})` };
+      return { key, label: `${y}-${m}-${day} (${wk})` };
+    } catch (_) {
+      return { key: 'unknown', label: '其他日期' };
+    }
+  }
+
+  // Quota plan baseline settings (persisted in localStorage)
+  const QUOTA_PRESETS = {
+    auto_pro: { label: '自動 (帳號數 × Pro 基準)', perAcc5h: 12, perAcc7d: 72, mult: 'auto' },
+    pro_1:    { label: '單帳號 Google AI Pro', perAcc5h: 12, perAcc7d: 72, mult: 1 },
+    pro_2:    { label: '雙帳號 Google AI Pro 池', perAcc5h: 12, perAcc7d: 72, mult: 2 },
+    ultra_1:  { label: '單帳號 Google AI Ultra', perAcc5h: 45, perAcc7d: 280, mult: 1 },
+    ultra_2:  { label: '雙帳號 Google AI Ultra 池', perAcc5h: 45, perAcc7d: 280, mult: 2 }
+  };
+  let quotaPlanKey = 'auto_pro';
+  try {
+    const savedPlan = localStorage.getItem('cpa-rv-quota-plan');
+    if (savedPlan && QUOTA_PRESETS[savedPlan]) quotaPlanKey = savedPlan;
+  } catch (_) {}
+
+  let lastQuotaData = null;
+  function renderQuotaPanel(quota) {
+    lastQuotaData = quota;
+    if (!quota) return;
+    const preset = QUOTA_PRESETS[quotaPlanKey] || QUOTA_PRESETS.auto_pro;
+    const accMult = preset.mult === 'auto' ? Math.max(1, quota.accountCount || 1) : preset.mult;
+    const cap5h = preset.perAcc5h * accMult;
+    const cap7d = preset.perAcc7d * accMult;
+
+    const w5 = quota.window5h || { requests: 0, promptTokens: 0, outputTokens: 0, thoughtTokens: 0, weightedUsd: 0 };
+    const w7 = quota.window7d || { requests: 0, promptTokens: 0, outputTokens: 0, thoughtTokens: 0, weightedUsd: 0 };
+
+    const pct5 = Math.min(100, (w5.weightedUsd / cap5h) * 100);
+    const pct7 = Math.min(100, (w7.weightedUsd / cap7d) * 100);
+
+    const applyBar = (pctEl, barEl, pct) => {
+      pctEl.textContent = `~${pct.toFixed(1)}%`;
+      barEl.style.width = `${Math.max(pct > 0 ? 2 : 0, pct).toFixed(1)}%`;
+      barEl.className = 'q-fill' + (pct >= 85 ? ' danger' : pct >= 60 ? ' warn' : '');
+    };
+    applyBar(document.getElementById('q5hPct'), document.getElementById('q5hBar'), pct5);
+    applyBar(document.getElementById('q7dPct'), document.getElementById('q7dBar'), pct7);
+
+    const byAccHTML = (quota.byAccount && quota.byAccount.length > 0) ? `
+      <div style="border-top:1px dashed var(--border);padding-top:6px;margin-top:2px;">
+        <div style="margin-bottom:4px;font-weight:600;">各轉發帳號分攤明細：</div>
+        ${quota.byAccount.map(a => {
+          const a5Pct = Math.min(100, ((a.window5h?.weightedUsd || 0) / preset.perAcc5h) * 100);
+          const a7Pct = Math.min(100, ((a.window7d?.weightedUsd || 0) / preset.perAcc7d) * 100);
+          return `<div class="quota-stat-row" style="font-size:11px;margin-bottom:2px;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(a.account)}</span>
+            <span style="white-space:nowrap;color:var(--text-muted)">5h: <strong>~${a5Pct.toFixed(1)}%</strong> (${a.window5h?.requests || 0}筆) · 週: <strong>~${a7Pct.toFixed(1)}%</strong> (${a.window7d?.requests || 0}筆)</span>
+          </div>`;
+        }).join('')}
+      </div>` : '';
+
+    const bodyEl = document.getElementById('quotaDetailBody');
+    bodyEl.innerHTML = `
+      <div class="quota-stat-row">
+        <span>⏱ <strong>近 5 小時</strong>（${w5.requests} 筆成功）</span>
+        <span>輸入 ${fmtTokens(w5.promptTokens)} / 思考+輸出 ${fmtTokens((w5.thoughtTokens || 0) + (w5.outputTokens || 0))}</span>
+      </div>
+      <div class="quota-stat-row">
+        <span>📅 <strong>近 7 天週累計</strong>（${w7.requests} 筆成功）</span>
+        <span>輸入 ${fmtTokens(w7.promptTokens)} / 思考+輸出 ${fmtTokens((w7.thoughtTokens || 0) + (w7.outputTokens || 0))}</span>
+      </div>
+      ${byAccHTML}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid var(--border);padding-top:6px;margin-top:2px;">
+        <span>推估基準：</span>
+        <select id="quotaPlanSelect" class="select-input" style="width:auto;padding:3px 7px;font-size:11.5px;">
+          ${Object.entries(QUOTA_PRESETS).map(([k, v]) => `<option value="${k}" ${k === quotaPlanKey ? 'selected' : ''}>${escapeHTML(v.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div style="font-size:10.5px;line-height:1.4;opacity:0.85;">
+        註：依現有日誌之模型權重與快取折抵權重推估（會隨上方 API Key / 模型篩選即時重算；未開啟 request-log 前或非經此代理之消耗不計入）。
+      </div>
+    `;
+    document.getElementById('quotaPlanSelect')?.addEventListener('change', (e) => {
+      quotaPlanKey = e.target.value;
+      try { localStorage.setItem('cpa-rv-quota-plan', quotaPlanKey); } catch (_) {}
+      renderQuotaPanel(lastQuotaData);
+    });
+  }
+
+  function populateSelectOptions(selectEl, values, defaultLabel, setStore) {
+    let changed = false;
+    values.forEach(v => { if (v && !setStore.has(v)) { setStore.add(v); changed = true; } });
+    if (!changed) return;
+    const cur = selectEl.value;
+    selectEl.innerHTML = `<option value="all">${defaultLabel}</option>` +
+      Array.from(setStore).sort().map(v => `<option value="${escapeHTML(v)}">${escapeHTML(v)}</option>`).join('');
+    if (Array.from(setStore).includes(cur)) selectEl.value = cur;
+  }
+
+  // Track which day groups are expanded across auto-refreshes
+  const openDays = new Map();
+  let initializedDays = false;
+
+  const toggleDaysBtn = document.getElementById('toggleDaysBtn');
+  toggleDaysBtn.addEventListener('click', () => {
+    const groups = Array.from(reqListEl.querySelectorAll('details.day-group'));
+    if (groups.length === 0) return;
+    const allOpen = groups.every(g => g.open);
+    const nextState = !allOpen;
+    groups.forEach(g => {
+      g.open = nextState;
+      if (g.dataset.day) openDays.set(g.dataset.day, nextState);
+    });
+    toggleDaysBtn.textContent = nextState ? '📁 全收' : '📂 全開';
+  });
+
+  let viewMode = 'merged'; // 'merged' (default) or 'raw'
+  let selectedSessionId = '';
+  let currentRawModalLogId = '';
+  let currentItems = [];
+  let currentSessions = [];
+  let rawTotalCount = 0;
+  let sessionTotalCount = 0;
+  let activeSessionDetail = null;
+  let renderedStartIdx = 0;
+  let renderedEndIdx = 0;
+  let liveAppendInFlight = false;
+
+  // Session-only sets of unread IDs pushed via WebSocket after opening this page (cleared on page reload or selection)
+  const unreadNewIds = new Set();
+  const unreadNewSessions = new Set();
+
+  const mergeModeBtn = document.getElementById('mergeModeBtn');
+  const rawModeBtn = document.getElementById('rawModeBtn');
+
+  let wsConn = null;
+  let wsReady = false;
+  let wsPingTimer = null;
+  let wsReconnectTimer = null;
+  let wsFallbackPollTimer = null;
+  let reqSeq = 0;
+  const pendingDetailReqs = new Map();
+
+  function updateModeTabCounts() {
+    mergeModeBtn.textContent = `💬 合併自動步驟 (${sessionTotalCount})`;
+    rawModeBtn.textContent = `📄 逐筆紀錄 (${rawTotalCount})`;
+    mergeModeBtn.classList.toggle('active', viewMode === 'merged');
+    rawModeBtn.classList.toggle('active', viewMode === 'raw');
+    totalBadgeEl.textContent = viewMode === 'merged' ? sessionTotalCount : rawTotalCount;
+  }
+
+  function setViewMode(nextMode) {
+    if (nextMode === viewMode) return;
+    viewMode = nextMode;
+    updateModeTabCounts();
+    renderSidebarFromMemory(false);
+    if (viewMode === 'merged') {
+      let targetSid = selectedSessionId;
+      if (selectedId) {
+        const hit = currentSessions.find(s => (s.logIds || []).includes(selectedId));
+        if (hit) targetSid = hit.sessionId;
+      }
+      if (!targetSid && currentSessions.length > 0) targetSid = currentSessions[0].sessionId;
+      if (targetSid) selectSession(targetSid);
+    } else {
+      let targetId = selectedId;
+      if (activeSessionDetail?.latestLogId) targetId = activeSessionDetail.latestLogId;
+      if (!targetId && currentItems.length > 0) targetId = currentItems[0].id;
+      if (targetId) selectLog(targetId);
+    }
+  }
+
+  mergeModeBtn.addEventListener('click', () => setViewMode('merged'));
+  rawModeBtn.addEventListener('click', () => setViewMode('raw'));
+
+  function currentFilterObj() {
+    return {
+      apiKey: keyFilter.value,
+      model: modelFilter.value,
+      status: statusFilter.value,
+      search: searchInput.value.trim(),
+      limit: 400
+    };
+  }
+
+  function renderSessionCardHTML(s, extraCardCls = '', extraSlotCls = '') {
+    const isSel = s.sessionId === selectedSessionId ? 'selected' : '';
+    const newBadge = unreadNewSessions.has(s.sessionId) ? `<span class="badge badge-new">NEW</span>` : '';
+    const stBadge = s.isError
+      ? `<span class="badge badge-err">${s.status || 'ERR'}</span>`
+      : `<span class="badge badge-ok">${s.status || 200}</span>`;
+    const modelLabel = s.servedModel && s.servedModel !== s.model
+      ? `${s.model} ➔ ${s.servedModel}`
+      : (s.model || 'unknown');
+    const stepBadge = s.isSafetyOnly
+      ? `<span class="badge badge-rater">🛡️ 安全審查</span>`
+      : (s.stepCount > 1 ? `<span class="badge badge-steps" title="此輪手動提問共包含 ${s.stepCount} 次自動接續步驟">🔗 ${s.stepCount} 步執行</span>` : '');
+    const raterBadge = (!s.isSafetyOnly && s.raterCount > 0)
+      ? `<span class="badge badge-rater" title="此對話包含 ${s.raterCount} 次自動安全審查（已收折於時間軸內）">🛡️ ${s.raterCount}</span>`
+      : '';
+    const ipBadge = s.clientIp ? `<span class="badge badge-ip">${escapeHTML(s.clientIp)}</span>` : '';
+    const rawPreview = s.userPreview || s.responsePreview || '(工具執行步驟 / 無文字預覽)';
+    const preview = rawPreview.replace(/\s+/g, ' ').trim();
+    const originClean = (s.originPreview || '').replace(/\s+/g, ' ').trim();
+    const originLine = (s.stepCount > 1 && originClean && originClean !== preview)
+      ? `<div class="req-origin" title="對話起始提問：${escapeHTML(originClean)}">📌 起點：${escapeHTML(originClean)}</div>`
+      : '';
+    const tokInfo = s.latestUsage?.promptTokens
+      ? `脈絡 ${fmtTokens(s.latestUsage.promptTokens)} · 產出 ${fmtTokens(s.totalGenTokens || 0)}`
+      : `產出 ${fmtTokens(s.totalGenTokens || 0)}`;
+
+    return `
+      <div class="req-slot ${extraSlotCls}">
+        <div class="req-slot-inner">
+          <div class="req-item ${isSel} ${extraCardCls}" data-session-id="${escapeHTML(s.sessionId)}">
+            <div class="req-row1">
+              <div class="badges">
+                ${newBadge}
+                ${stBadge}
+                <span class="badge badge-model" title="${escapeHTML(modelLabel)}">${escapeHTML(modelLabel)}</span>
+                ${stepBadge}
+                ${raterBadge}
+              </div>
+              <span class="req-time" data-ts="${escapeHTML(s.timestamp)}">${escapeHTML(fmtCardTime(s.timestamp))}</span>
+            </div>
+            <div class="req-preview">${escapeHTML(preview)}</div>
+            ${originLine}
+            <div class="req-meta">
+              <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+                ${ipBadge}
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(s.apiKey || '')}</span>
+              </div>
+              <span style="white-space:nowrap;">${fmtDur(s.totalDurationMs)} · ${tokInfo}</span>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderItemCardHTML(it, extraCardCls = '', extraSlotCls = '') {
+    const isSel = it.id === selectedId ? 'selected' : '';
+    const newBadge = unreadNewIds.has(it.id) ? `<span class="badge badge-new">NEW</span>` : '';
+    const stBadge = it.isError
+      ? `<span class="badge badge-err">${it.status || 'ERR'}</span>`
+      : `<span class="badge badge-ok">${it.status || 200}</span>`;
+    const modelLabel = it.servedModel && it.servedModel !== it.model
+      ? `${it.model} ➔ ${it.servedModel}`
+      : (it.model || 'unknown');
+    const thinkBadge = it.thinkingLevel ? `<span class="badge badge-think">${escapeHTML(it.thinkingLevel)}</span>` : '';
+    const isSafetyRater = it.isSafetyRater || (it.userPreview || '').includes('safety and security rater overseeing Jetski');
+    const raterBadge = isSafetyRater ? `<span class="badge badge-rater" title="Antigravity (Jetski) 執行指令前的內建自動安全審查請求">🛡️ 安全審查</span>` : '';
+    const ipBadge = it.clientIp ? `<span class="badge badge-ip">${escapeHTML(it.clientIp)}</span>` : '';
+    const rawPreview = it.userPreview || it.responsePreview || it.url || '(工具執行步驟 / 無文字預覽)';
+    const preview = rawPreview.replace(/\s+/g, ' ').trim();
+    const tokInfo = it.usage?.totalTokens
+      ? `${fmtTokens(it.usage.promptTokens)} ➔ ${fmtTokens(it.usage.completionTokens)}`
+      : `${(it.sizeBytes / 1024).toFixed(0)} KB`;
+
+    return `
+      <div class="req-slot ${extraSlotCls}">
+        <div class="req-slot-inner">
+          <div class="req-item ${isSel} ${extraCardCls}" data-id="${escapeHTML(it.id)}">
+            <div class="req-row1">
+              <div class="badges">
+                ${newBadge}
+                ${stBadge}
+                <span class="badge badge-model" title="${escapeHTML(modelLabel)}">${escapeHTML(modelLabel)}</span>
+                ${thinkBadge}
+                ${raterBadge}
+              </div>
+              <span class="req-time" data-ts="${escapeHTML(it.timestamp)}">${escapeHTML(fmtCardTime(it.timestamp))}</span>
+            </div>
+            <div class="req-preview">${escapeHTML(preview)}</div>
+            <div class="req-meta">
+              <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+                ${ipBadge}
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(it.apiKey || '')}</span>
+              </div>
+              <span style="white-space:nowrap;">${fmtDur(it.durationMs)} · ${tokInfo}</span>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function animateSlotEntry(slotEl) {
+    if (!slotEl) return;
+    const cardEl = slotEl.querySelector('.req-item');
+    if (!cardEl) return;
+    void slotEl.offsetHeight;
+    requestAnimationFrame(() => {
+      // Stage 1: Smoothly open empty space in the left sidebar (0fr -> 1fr)
+      slotEl.classList.remove('slot-collapsed');
+      setTimeout(() => {
+        // Stage 2: Reveal card into the opened space with glow highlight
+        slotEl.classList.remove('slot-expanding');
+        cardEl.classList.add('card-revealing');
+        cardEl.classList.remove('card-hidden');
+        setTimeout(() => {
+          cardEl.classList.remove('card-revealing');
+        }, 1600);
+      }, 260);
+    });
+  }
+
+  function updateDayGroupMeta(targetGroup, dayKey) {
+    if (!targetGroup) return;
+    const metaEl = targetGroup.querySelector('.day-group-meta');
+    if (!metaEl) return;
+    if (viewMode === 'merged') {
+      const daySessions = currentSessions.filter(s => dayKeyAndLabel(s.timestamp).key === dayKey);
+      const dayGen = daySessions.reduce((acc, s) => acc + (s.totalGenTokens || 0), 0);
+      const genLabel = dayGen > 0 ? ` · 產出 ${fmtTokens(dayGen)}` : '';
+      metaEl.textContent = `${daySessions.length} 則${genLabel}`;
+    } else {
+      const dayItems = currentItems.filter(x => dayKeyAndLabel(x.timestamp).key === dayKey);
+      const dayGen = dayItems.reduce((acc, it) => acc + (it.usage?.completionTokens || 0) + (it.usage?.thoughtTokens || 0), 0);
+      const genLabel = dayGen > 0 ? ` · 產出 ${fmtTokens(dayGen)}` : '';
+      metaEl.textContent = `${dayItems.length} 筆${genLabel}`;
+    }
+  }
+
+  function handleLiveLogAdded(msg) {
+    const item = msg.item;
+    if (!item || !item.id) return;
+
+    if (msg.rawMatched !== false) {
+      const filtered = currentItems.filter(x => x.id !== item.id);
+      currentItems = [item, ...filtered].slice(0, 400);
+    }
+    rawTotalCount = msg.total ?? currentItems.length;
+
+    if (msg.session && msg.session.sessionId) {
+      const otherSess = currentSessions.filter(s => s.sessionId !== msg.session.sessionId);
+      currentSessions = [msg.session, ...otherSess].slice(0, 400);
+    }
+    sessionTotalCount = msg.sessionTotal ?? currentSessions.length;
+
+    updateModeTabCounts();
+    populateSelectOptions(keyFilter, msg.apiKeys || [], '全部 API Key', knownKeys);
+    populateSelectOptions(modelFilter, msg.models || [], '全部模型', knownModels);
+    if (msg.quota) renderQuotaPanel(msg.quota);
+    refreshVisibleRelativeTimes();
+
+    const isWatchingThisSession = (viewMode === 'merged' && msg.session && msg.session.sessionId === selectedSessionId);
+    const isWatchingThisRaw = (viewMode === 'raw' && item.id === selectedId);
+    if (!isWatchingThisSession && !isWatchingThisRaw) {
+      unreadNewIds.add(item.id);
+      if (msg.session?.sessionId) unreadNewSessions.add(msg.session.sessionId);
+    }
+
+    if (viewMode === 'merged') {
+      const sess = msg.session;
+      if (!sess || !sess.sessionId) return;
+
+      const { key } = dayKeyAndLabel(sess.timestamp);
+      let existingSlot = null;
+      reqListEl.querySelectorAll('.req-item[data-session-id]').forEach(el => {
+        if (el.dataset.sessionId === sess.sessionId) existingSlot = el.closest('.req-slot');
+      });
+
+      let targetGroup = null;
+      reqListEl.querySelectorAll('details.day-group').forEach(det => {
+        if (det.dataset.day === key) targetGroup = det;
+      });
+      const itemsWrap = targetGroup?.querySelector('.day-group-items');
+
+      if (!targetGroup || !itemsWrap) {
+        renderSidebarFromMemory(false);
+        let insertedCard = null;
+        reqListEl.querySelectorAll('.req-item[data-session-id]').forEach(el => {
+          if (el.dataset.sessionId === sess.sessionId) insertedCard = el;
+        });
+        const slotEl = insertedCard?.closest('.req-slot');
+        if (slotEl && insertedCard && !existingSlot) {
+          slotEl.classList.add('slot-collapsed', 'slot-expanding');
+          insertedCard.classList.add('card-hidden');
+          animateSlotEntry(slotEl);
+        }
+      } else if (existingSlot) {
+        // Existing conversation got a continuation step: update card in-place (no duplicate card!)
+        const tpl = document.createElement('template');
+        tpl.innerHTML = renderSessionCardHTML(sess, 'card-revealing', '').trim();
+        const newSlot = tpl.content.firstElementChild;
+        if (newSlot) {
+          const newCard = newSlot.querySelector('.req-item');
+          newCard?.addEventListener('click', () => selectSession(sess.sessionId));
+          const oldParentGroup = existingSlot.closest('details.day-group');
+          if (itemsWrap.firstElementChild === existingSlot) {
+            existingSlot.replaceWith(newSlot);
+          } else {
+            existingSlot.remove();
+            itemsWrap.prepend(newSlot);
+            if (oldParentGroup && oldParentGroup !== targetGroup) {
+              updateDayGroupMeta(oldParentGroup, oldParentGroup.dataset.day);
+            }
+          }
+          setTimeout(() => newCard?.classList.remove('card-revealing'), 1600);
+        }
+        updateDayGroupMeta(targetGroup, key);
+      } else {
+        // Brand new conversation session: run 2-stage space-opening + reveal animation
+        const tpl = document.createElement('template');
+        tpl.innerHTML = renderSessionCardHTML(sess, 'card-hidden', 'slot-collapsed slot-expanding').trim();
+        const slotEl = tpl.content.firstElementChild;
+        if (slotEl) {
+          slotEl.querySelector('.req-item')?.addEventListener('click', () => selectSession(sess.sessionId));
+          itemsWrap.prepend(slotEl);
+          updateDayGroupMeta(targetGroup, key);
+          animateSlotEntry(slotEl);
+        }
+      }
+
+      if (isWatchingThisSession) {
+        appendLiveSessionSteps(sess.sessionId);
+      }
+      return;
+    }
+
+    // Raw per-request mode live animation
+    if (msg.rawMatched === false) return;
+    const { key } = dayKeyAndLabel(item.timestamp);
+    let targetGroup = null;
+    reqListEl.querySelectorAll('details.day-group').forEach(det => {
+      if (det.dataset.day === key) targetGroup = det;
+    });
+
+    reqListEl.querySelectorAll('.req-item[data-id]').forEach(el => {
+      if (el.dataset.id === item.id) el.closest('.req-slot')?.remove();
+    });
+
+    const itemsWrap = targetGroup?.querySelector('.day-group-items');
+    if (!targetGroup || !itemsWrap) {
+      renderSidebarFromMemory(false);
+      let insertedCard = null;
+      reqListEl.querySelectorAll('.req-item[data-id]').forEach(el => {
+        if (el.dataset.id === item.id) insertedCard = el;
+      });
+      const slotEl = insertedCard?.closest('.req-slot');
+      if (slotEl && insertedCard) {
+        slotEl.classList.add('slot-collapsed', 'slot-expanding');
+        insertedCard.classList.add('card-hidden');
+        animateSlotEntry(slotEl);
+      }
+      return;
+    }
+
+    updateDayGroupMeta(targetGroup, key);
+    const tpl = document.createElement('template');
+    tpl.innerHTML = renderItemCardHTML(item, 'card-hidden', 'slot-collapsed slot-expanding').trim();
+    const slotEl = tpl.content.firstElementChild;
+    if (!slotEl) return;
+    slotEl.querySelector('.req-item')?.addEventListener('click', () => selectLog(item.id));
+    itemsWrap.prepend(slotEl);
+
+    const allSlots = reqListEl.querySelectorAll('.req-slot');
+    if (allSlots.length > 400) {
+      for (let i = 400; i < allSlots.length; i++) allSlots[i].remove();
+    }
+    animateSlotEntry(slotEl);
+  }
+
+  function renderSidebarFromMemory(autoSelectFirst = false) {
+    const activeSearch = searchInput.value.trim();
+    const sourceList = viewMode === 'merged' ? currentSessions : currentItems;
+    const unitWord = viewMode === 'merged' ? '則' : '筆';
+
+    if (sourceList.length === 0) {
+      reqListEl.innerHTML = `<div class="empty-state">目前沒有符合條件的${viewMode === 'merged' ? '對話任務' : '請求紀錄'}</div>`;
+      return;
+    }
+
+    const prevScroll = reqListEl.scrollTop;
+    const groups = [];
+    const groupMap = new Map();
+    for (const entry of sourceList) {
+      const { key, label } = dayKeyAndLabel(entry.timestamp);
+      let g = groupMap.get(key);
+      if (!g) {
+        g = { key, label, list: [], genTokens: 0 };
+        groupMap.set(key, g);
+        groups.push(g);
+      }
+      g.list.push(entry);
+      if (viewMode === 'merged') {
+        g.genTokens += (entry.totalGenTokens || 0);
+      } else {
+        g.genTokens += (entry.usage?.completionTokens || 0) + (entry.usage?.thoughtTokens || 0);
+      }
+    }
+
+    if (!initializedDays && groups.length > 0) {
+      openDays.set(groups[0].key, true);
+      initializedDays = true;
+    }
+
+    reqListEl.innerHTML = groups.map((g, idx) => {
+      const shouldOpen = activeSearch !== ''
+        ? true
+        : (openDays.has(g.key) ? openDays.get(g.key) : idx === 0);
+      const genLabel = g.genTokens > 0 ? ` · 產出 ${fmtTokens(g.genTokens)}` : '';
+      const cardsHTML = viewMode === 'merged'
+        ? g.list.map(s => renderSessionCardHTML(s)).join('')
+        : g.list.map(it => renderItemCardHTML(it)).join('');
+      return `
+        <details class="day-group" data-day="${escapeHTML(g.key)}" ${shouldOpen ? 'open' : ''}>
+          <summary>
+            <span class="day-group-left">${escapeHTML(g.label)}</span>
+            <span class="day-group-meta">${g.list.length} ${unitWord}${escapeHTML(genLabel)}</span>
+          </summary>
+          <div class="day-group-items">
+            ${cardsHTML}
+          </div>
+        </details>`;
+    }).join('');
+
+    reqListEl.scrollTop = prevScroll;
+
+    reqListEl.querySelectorAll('details.day-group').forEach(det => {
+      det.addEventListener('toggle', () => {
+        if (det.dataset.day && activeSearch === '') {
+          openDays.set(det.dataset.day, det.open);
+        }
+        const allGroups = Array.from(reqListEl.querySelectorAll('details.day-group'));
+        const allOpen = allGroups.length > 0 && allGroups.every(x => x.open);
+        toggleDaysBtn.textContent = allOpen ? '📁 全收' : '📂 全開';
+      });
+    });
+
+    const allGroupsNow = Array.from(reqListEl.querySelectorAll('details.day-group'));
+    toggleDaysBtn.textContent = (allGroupsNow.length > 0 && allGroupsNow.every(x => x.open)) ? '📁 全收' : '📂 全開';
+
+    if (viewMode === 'merged') {
+      reqListEl.querySelectorAll('.req-item[data-session-id]').forEach(el => {
+        el.addEventListener('click', () => selectSession(el.dataset.sessionId));
+      });
+      if (autoSelectFirst && !selectedSessionId && currentSessions.length > 0) {
+        selectSession(currentSessions[0].sessionId);
+      }
+    } else {
+      reqListEl.querySelectorAll('.req-item[data-id]').forEach(el => {
+        el.addEventListener('click', () => selectLog(el.dataset.id));
+      });
+      if (autoSelectFirst && !selectedId && currentItems.length > 0) {
+        selectLog(currentItems[0].id);
+      }
+    }
+  }
+
+  function renderListData(data, autoSelectFirst = false) {
+    rawTotalCount = data.total ?? 0;
+    currentItems = data.items || [];
+    currentSessions = data.sessions || [];
+    sessionTotalCount = data.sessionTotal ?? currentSessions.length;
+
+    updateModeTabCounts();
+    populateSelectOptions(keyFilter, data.apiKeys || [], '全部 API Key', knownKeys);
+    populateSelectOptions(modelFilter, data.models || [], '全部模型', knownModels);
+    renderQuotaPanel(data.quota);
+    renderSidebarFromMemory(autoSelectFirst);
+  }
+
+  async function fetchListHTTP(autoSelectFirst = false) {
+    try {
+      const flt = currentFilterObj();
+      const res = await apiGet('logs', {
+        apiKey: flt.apiKey,
+        model: flt.model,
+        status: flt.status,
+        search: flt.search,
+        limit: String(flt.limit)
+      });
+      const data = await res.json();
+      renderListData(data, autoSelectFirst);
+    } catch (err) {
+      reqListEl.innerHTML = `<div class="empty-state" style="color:var(--err)">${escapeHTML(err.message)}</div>`;
+    }
+  }
+
+  function syncList(autoSelectFirst = false) {
+    if (wsReady && wsConn && wsConn.readyState === WebSocket.OPEN) {
+      wsConn.send(JSON.stringify({ type: 'subscribe', filter: currentFilterObj() }));
+    } else {
+      fetchListHTTP(autoSelectFirst);
+    }
+  }
+
+  async function requestDetailData(id) {
+    if (wsReady && wsConn && wsConn.readyState === WebSocket.OPEN) {
+      const reqId = `r_${++reqSeq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pendingDetailReqs.delete(reqId);
+          apiGet('detail', { id }).then(r => r.json()).then(resolve).catch(reject);
+        }, 4000);
+        pendingDetailReqs.set(reqId, { resolve, reject, timer });
+        wsConn.send(JSON.stringify({ type: 'get_detail', reqId, id }));
+      });
+    }
+    const res = await apiGet('detail', { id });
+    return res.json();
+  }
+
+  async function requestSessionData(sessionId) {
+    if (wsReady && wsConn && wsConn.readyState === WebSocket.OPEN) {
+      const reqId = `s_${++reqSeq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pendingDetailReqs.delete(reqId);
+          apiGet('session', { id: sessionId }).then(r => r.json()).then(resolve).catch(reject);
+        }, 5000);
+        pendingDetailReqs.set(reqId, { resolve, reject, timer });
+        wsConn.send(JSON.stringify({ type: 'get_session', reqId, id: sessionId }));
+      });
+    }
+    const res = await apiGet('session', { id: sessionId });
+    return res.json();
+  }
+
+  function flashCopied(btn, msg = '✓ 已複製 Markdown') {
+    const old = btn.textContent;
+    btn.textContent = msg;
+    btn.classList.add('active');
+    setTimeout(() => {
+      btn.textContent = old;
+      btn.classList.remove('active');
+    }, 1300);
+  }
+
+  function renderToolCalls(calls) {
+    if (!calls || calls.length === 0) return '';
+    return `
+      <div style="margin-bottom:10px;">
+        ${calls.map(tc => `
+          <div class="tool-card">
+            <div class="tool-title">🔧 呼叫工具：${escapeHTML(tc.name)}${tc.id ? ` (${escapeHTML(tc.id)})` : ''}</div>
+            <pre class="tool-pre">${escapeHTML(tc.args || '')}</pre>
+          </div>
+        `).join('')}
+      </div>`;
+  }
+
+  function renderToolResults(results) {
+    if (!results || results.length === 0) return '';
+    return results.map(tr => `
+      <div class="tool-card" style="margin-top:8px;">
+        <div class="tool-title" style="color:var(--accent)">📥 工具回傳結果：${escapeHTML(tr.name || 'tool')}</div>
+        <pre class="tool-pre">${escapeHTML(tr.output || '')}</pre>
+      </div>
+    `).join('');
+  }
+
+  function renderSafetyGroupHTML(checks) {
+    if (!checks || checks.length === 0) return '';
+    const last = checks[checks.length - 1];
+    const finalSev = typeof last.severity === 'number' ? last.severity : -1;
+    const totalDur = checks.reduce((a, c) => a + (c.durationMs || 0), 0);
+    const cls = finalSev > 0 ? 'safety-warn' : (finalSev === 0 ? 'safety-ok' : '');
+    let summaryText = '';
+    if (finalSev === 0) {
+      const stageDesc = checks.length > 1
+        ? `兩階段複審 ${checks[0].severity >= 0 ? `sev:${checks[0].severity} ➔ ` : ''}sev:0`
+        : '快篩 sev:0';
+      summaryText = `🛡️ 安全審查通過（${stageDesc} · 耗時 ${fmtDur(totalDur)}）`;
+    } else if (finalSev > 0) {
+      summaryText = `🛡️ 安全審查標記（severity: ${finalSev} · 共 ${checks.length} 次審查 · 點擊展開原因）`;
+    } else {
+      summaryText = `🛡️ 安全審查紀錄（共 ${checks.length} 次 · 耗時 ${fmtDur(totalDur)}）`;
+    }
+
+    return `
+      <details class="safety-inline ${cls}">
+        <summary>
+          <span>${escapeHTML(summaryText)}</span>
+          <span style="font-size:11px;opacity:0.8;">${escapeHTML(fmtTimeOnly(last.timestamp))}</span>
+        </summary>
+        <div class="safety-body">
+          ${checks.map((c, idx) => `
+            <div class="safety-stage-row">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:11.5px;">
+                <span><strong>階段 ${idx + 1}：</strong>${escapeHTML(c.servedModel || c.model || '-')} · ${fmtDur(c.durationMs)} · 輸入 ${fmtTokens(c.usage?.promptTokens || 0)} / 輸出 ${fmtTokens(c.usage?.completionTokens || 0)}</span>
+                <button class="step-raw-btn" data-raw-id="${escapeHTML(c.id)}" type="button" title="檢視此筆安全審查原始日誌">#${escapeHTML(c.shortId)}</button>
+              </div>
+              <pre class="tool-pre" style="margin:0;">${escapeHTML(c.verdictPreview || '(無文字輸出)')}</pre>
+            </div>
+          `).join('')}
+        </div>
+      </details>`;
+  }
+
+  function renderTimelineEntryHTML(entry, idx) {
+    if (!entry) return '';
+    if (entry.kind === 'safety_group') {
+      return renderSafetyGroupHTML(entry.safetyChecks);
+    }
+    if (entry.kind === 'error_attempt') {
+      const m = entry.stepMeta || {};
+      return `
+        <details class="safety-inline safety-err">
+          <summary>
+            <span>❌ 請求失敗重試（HTTP ${m.status || 'Error'} · ${escapeHTML(m.model || '-')}）</span>
+            <span class="step-meta-pills">
+              <span>${escapeHTML(fmtTimeOnly(m.timestamp))}</span>
+              <button class="step-raw-btn" data-raw-id="${escapeHTML(m.id || '')}" type="button">#${escapeHTML(m.shortId || '')}</button>
+            </span>
+          </summary>
+          <div class="safety-body">
+            <pre class="tool-pre" style="margin:0;">${escapeHTML(entry.errorText || '上游或路由回應錯誤')}</pre>
+          </div>
+        </details>`;
+    }
+
+    const t = entry.turn;
+    if (!t) return '';
+    const txt = (t.text || '').trim();
+
+    // Fold verbose system context summary or injected system notices into 1-line inline bar
+    if (txt.startsWith('<CONTEXT_SUMMARY>') || txt.startsWith('The following is a <SYSTEM_MESSAGE>') || txt.startsWith('<SYSTEM_MESSAGE>')) {
+      let label = '';
+      if (txt.startsWith('<CONTEXT_SUMMARY>')) {
+        label = `🗜️ 系統自動對話壓縮摘要 Context Summary（${txt.length} 字 · 點擊展開）`;
+      } else {
+        const innerMatch = txt.match(/<SYSTEM_MESSAGE>\s*([\s\S]*?)\s*<\/SYSTEM_MESSAGE>/);
+        const snippet = (innerMatch ? innerMatch[1] : txt).replace(/\s+/g, ' ').trim().slice(0, 72);
+        label = `🔔 系統自動轉發訊息 System Message：${escapeHTML(snippet)}${snippet.length >= 72 ? '…' : ''}（點擊展開）`;
+      }
+      return `
+        <details class="safety-inline">
+          <summary><span>${label}</span></summary>
+          <div class="safety-body"><pre class="tool-pre" style="margin:0;">${escapeHTML(txt)}</pre></div>
+        </details>`;
+    }
+
+    // Fold tool-result-only automated return turns into a neat 1-line bar so human conversation stays clean
+    const isUserSide = t.role === 'user' || t.role === 'tool';
+    if (isUserSide && !txt && t.toolResults && t.toolResults.length > 0) {
+      const names = t.toolResults.map(r => r.name || 'tool').join(', ');
+      return `
+        <details class="safety-inline tool-step-inline">
+          <summary>
+            <span>📥 工具執行結果回傳：${escapeHTML(names)}（共 ${t.toolResults.length} 項 · 點擊展開輸出）</span>
+          </summary>
+          <div class="safety-body">${renderToolResults(t.toolResults)}</div>
+        </details>`;
+    }
+
+    // Model step that only called tools without human-facing text vs full model answer
+    const m = entry.stepMeta;
+    const stepMetaHTML = m ? `
+      <span class="step-meta-pills">
+        <span>🕒 ${escapeHTML(fmtTimeOnly(m.timestamp))}</span>
+        <span>⏱ ${fmtDur(m.durationMs)}</span>
+        ${m.usage?.promptTokens ? `<span>${fmtTokens(m.usage.promptTokens)}➔${fmtTokens((m.usage.completionTokens || 0) + (m.usage.thoughtTokens || 0))}</span>` : ''}
+        <button class="step-raw-btn" data-raw-id="${escapeHTML(m.id)}" type="button" title="檢視此步驟原始 Raw 日誌">#${escapeHTML(m.shortId)}</button>
+      </span>` : '';
+
+    const cls = isUserSide ? 'msg-user' : 'msg-model';
+    const roleTitle = isUserSide
+      ? `👤 使用者提問`
+      : (txt ? `🤖 模型回覆` : `🤖 模型推理與工具呼叫`);
+
+    const thoughtHTML = t.thoughts ? `
+      <details class="acc-inner">
+        <summary>💭 模型思考過程 (${t.thoughts.length} 字)</summary>
+        <div class="acc-body"><div class="thought-box">${escapeHTML(t.thoughts)}</div></div>
+      </details>` : '';
+
+    const metaNoteHTML = t.rawMeta ? `
+      <details class="acc-inner" style="margin-top:8px;margin-bottom:0;">
+        <summary>📎 附加環境資訊 Metadata</summary>
+        <div class="acc-body"><pre class="tool-pre">${escapeHTML(t.rawMeta)}</pre></div>
+      </details>` : '';
+
+    const mdBtns = txt ? `
+      <button class="btn toggle-raw-md-btn" type="button" title="切換 Markdown 渲染 / 純文字原始碼">&lt;/&gt; 原始碼</button>
+      <button class="btn copy-tl-btn" data-tl-idx="${idx}" type="button">📋 複製純 Markdown</button>
+    ` : '';
+
+    return `
+      <section class="msg-card ${cls}" data-tl-entry="${idx}">
+        <div class="msg-head">
+          <span>${roleTitle}</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${stepMetaHTML}
+            ${mdBtns}
+          </div>
+        </div>
+        <div class="msg-body">
+          ${thoughtHTML}
+          ${renderToolCalls(t.toolCalls)}
+          ${renderToolResults(t.toolResults)}
+          ${txt ? renderMarkdown(t.text) : ''}
+          ${metaNoteHTML}
+        </div>
+      </section>`;
+  }
+
+  function bindTimelineInteractiveControls(scopeEl) {
+    scopeEl.querySelectorAll('.copy-tl-btn').forEach(btn => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', async () => {
+        const idx = Number(btn.dataset.tlIdx);
+        const ent = activeSessionDetail?.timeline?.[idx];
+        const text = ent?.turn?.text || '';
+        if (text && await copyTextToClipboard(text)) flashCopied(btn);
+      });
+    });
+
+    scopeEl.querySelectorAll('.copy-code-btn').forEach(btn => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', async () => {
+        const code = decodeURIComponent(btn.dataset.code || '');
+        if (await copyTextToClipboard(code)) flashCopied(btn, '✓ 已複製');
+      });
+    });
+
+    scopeEl.querySelectorAll('.toggle-raw-md-btn').forEach(btn => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', () => {
+        const card = btn.closest('.msg-card');
+        if (!card) return;
+        const isRaw = card.classList.toggle('show-raw-md');
+        btn.classList.toggle('active', isRaw);
+        btn.textContent = isRaw ? '👁️ 渲染預覽' : '</> 原始碼';
+      });
+    });
+
+    scopeEl.querySelectorAll('.step-raw-btn').forEach(btn => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (btn.dataset.rawId) openRawModal(btn.dataset.rawId, false);
+      });
+    });
+  }
+
+  async function selectSession(sessionId) {
+    selectedSessionId = sessionId;
+    unreadNewSessions.delete(sessionId);
+    const matchingSess = currentSessions.find(s => s.sessionId === sessionId);
+    if (matchingSess?.logIds) {
+      matchingSess.logIds.forEach(lid => unreadNewIds.delete(lid));
+    }
+
+    reqListEl.querySelectorAll('.req-item[data-session-id]').forEach(el => {
+      const isMatch = el.dataset.sessionId === sessionId;
+      el.classList.toggle('selected', isMatch);
+      if (isMatch) el.querySelector('.badge-new')?.remove();
+    });
+
+    detailPaneEl.innerHTML = '<div class="empty-state">合併解析任務對話時間軸中...</div>';
+    try {
+      const s = await requestSessionData(sessionId);
+      if (selectedSessionId !== sessionId || viewMode !== 'merged') return;
+      activeSessionDetail = s;
+
+      const tl = s.timeline || [];
+      const INITIAL_WINDOW = 80;
+      renderedEndIdx = tl.length;
+      renderedStartIdx = Math.max(0, tl.length - INITIAL_WINDOW);
+
+      const modelInfo = s.servedModel && s.servedModel !== s.model
+        ? `${s.model} ➔ ${s.servedModel}`
+        : (s.model || '-');
+
+      const olderBarHTML = renderedStartIdx > 0 ? `
+        <div id="olderTurnsBar" class="older-turns-bar">
+          <span style="font-size:12px;color:var(--text-muted);" id="olderTurnsCountText">尚有前序 ${renderedStartIdx} 步歷史對話未展開</span>
+          <button id="loadMoreTurnsBtn" class="btn active" type="button">📜 往前載入 100 步</button>
+          <button id="loadAllTurnsBtn" class="btn" type="button">全部展開</button>
+        </div>` : '';
+
+      const priorCount = (s.priorHistory || []).length;
+      const priorHistoryAccHTML = priorCount > 0 ? `
+        <details id="priorHistoryAcc" class="acc">
+          <summary>📜 展開此輪提問之前的前序對話脈絡（共 ${priorCount} 輪歷史上下文）</summary>
+          <div class="acc-body">
+            <div id="priorHistList" class="hist-list"></div>
+          </div>
+        </details>` : '';
+
+      const sysAndToolsAcc = (s.systemPrompt || (s.declaredTools && s.declaredTools.length > 0)) ? `
+        <details class="acc">
+          <summary>⚙️ System Prompt 與工具宣告（${(s.declaredTools || []).length} 個工具）</summary>
+          <div class="acc-body">
+            ${s.declaredTools?.length ? `<div style="margin-bottom:10px;"><strong>可用工具：</strong> ${s.declaredTools.map(t => `<code>${escapeHTML(t)}</code>`).join(' ')}</div>` : ''}
+            ${s.systemPrompt ? `<details class="acc-inner"><summary>System Instruction (${s.systemPrompt.length} 字)</summary><div class="acc-body"><pre class="tool-pre">${escapeHTML(s.systemPrompt)}</pre></div></details>` : ''}
+          </div>
+        </details>` : '';
+
+      const sliceHTML = tl.slice(renderedStartIdx, renderedEndIdx)
+        .map((ent, offset) => renderTimelineEntryHTML(ent, renderedStartIdx + offset))
+        .join('');
+
+      detailPaneEl.innerHTML = `
+        <header class="detail-header">
+          <div class="meta-chips" id="sessionHeaderChips">
+            <span class="meta-chip">執行步數: <strong id="sessStepChip">${s.stepCount || 1} 步請求${s.raterCount ? ` · 🛡️ ${s.raterCount} 次審查` : ''}</strong></span>
+            <span class="meta-chip">時間: <strong id="sessTimeChip">${escapeHTML(fmtTime(s.startedAt))}${s.stepCount > 1 ? ` ➔ ${escapeHTML(fmtTimeOnly(s.timestamp))}` : ''}</strong></span>
+            <span class="meta-chip">來源 IP: <strong>${escapeHTML(s.clientIp || '本機/未知')}</strong></span>
+            <span class="meta-chip">API Key: <strong>${escapeHTML(s.apiKey || '-')}</strong></span>
+            <span class="meta-chip">模型: <strong>${escapeHTML(modelInfo)}</strong></span>
+            ${s.accountLabel ? `<span class="meta-chip">轉發帳號: <strong>${escapeHTML(s.accountLabel)}</strong></span>` : ''}
+            <span class="meta-chip">累計耗時: <strong id="sessDurChip">${fmtDur(s.totalDurationMs)}</strong></span>
+            <span class="meta-chip">脈絡 / 產出: <strong id="sessTokChip">${fmtTokens(s.latestUsage?.promptTokens || 0)} / ${fmtTokens(s.totalGenTokens || 0)}</strong></span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            ${s.stepCount > 1 ? `<button id="jumpBottomBtn" class="btn" type="button" title="捲動至此輪任務最終回覆">⬇️ 最終回覆</button>` : ''}
+            <button id="openLatestRawBtn" class="btn" type="button" title="檢視最後一步的原始 Raw 日誌">📄 原始 Raw 日誌</button>
+          </div>
+        </header>
+        <div id="sessionScroll" class="detail-scroll">
+          ${olderBarHTML}
+          <div id="timelineContainer">${sliceHTML}</div>
+          ${priorHistoryAccHTML}
+          ${sysAndToolsAcc}
+        </div>
+      `;
+
+      const scrollEl = document.getElementById('sessionScroll');
+      const tlContainer = document.getElementById('timelineContainer');
+      bindTimelineInteractiveControls(detailPaneEl);
+
+      // Lazy-render priorHistory only when expanded so clicking any card is instant (< 5ms)
+      const priorAccEl = document.getElementById('priorHistoryAcc');
+      let priorRenderedCount = 0;
+      if (priorAccEl) {
+        priorAccEl.addEventListener('toggle', () => {
+          if (!priorAccEl.open || priorRenderedCount > 0) return;
+          const histWrap = document.getElementById('priorHistList');
+          if (!histWrap) return;
+          const allPrior = activeSessionDetail?.priorHistory || [];
+          const renderPriorBatch = (fromIdx) => {
+            const slice = allPrior.slice(fromIdx);
+            histWrap.innerHTML = slice.map((t, off) => renderTurnItem(t, fromIdx + off)).join('');
+            priorRenderedCount = allPrior.length - fromIdx;
+            if (fromIdx > 0) {
+              histWrap.insertAdjacentHTML('afterbegin', `<div class="older-turns-bar"><button id="loadEarlierPriorBtn" class="btn active" type="button">📜 展開更早的前 ${fromIdx} 輪歷史</button></div>`);
+              document.getElementById('loadEarlierPriorBtn')?.addEventListener('click', () => renderPriorBatch(0));
+            }
+            histWrap.querySelectorAll('.copy-hist-btn').forEach(btn => {
+              btn.addEventListener('click', async () => {
+                const idx = Number(btn.dataset.histIdx);
+                const turn = allPrior[idx];
+                if (turn?.text && await copyTextToClipboard(turn.text)) flashCopied(btn);
+              });
+            });
+            bindTimelineInteractiveControls(histWrap);
+          };
+          renderPriorBatch(Math.max(0, allPrior.length - 80));
+        });
+      }
+
+      document.getElementById('jumpBottomBtn')?.addEventListener('click', () => {
+        scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: 'smooth' });
+      });
+      document.getElementById('openLatestRawBtn')?.addEventListener('click', () => {
+        if (activeSessionDetail?.latestLogId) openRawModal(activeSessionDetail.latestLogId, false);
+      });
+
+      const prependOlderSlice = (count) => {
+        if (!activeSessionDetail || renderedStartIdx <= 0) return;
+        const nextStart = Math.max(0, renderedStartIdx - count);
+        const prevHeight = scrollEl.scrollHeight;
+        const prevTop = scrollEl.scrollTop;
+        const htmlChunk = activeSessionDetail.timeline
+          .slice(nextStart, renderedStartIdx)
+          .map((ent, offset) => renderTimelineEntryHTML(ent, nextStart + offset))
+          .join('');
+        tlContainer.insertAdjacentHTML('afterbegin', htmlChunk);
+        renderedStartIdx = nextStart;
+        bindTimelineInteractiveControls(tlContainer);
+        scrollEl.scrollTop = prevTop + (scrollEl.scrollHeight - prevHeight);
+        if (renderedStartIdx <= 0) {
+          document.getElementById('olderTurnsBar')?.remove();
+        } else {
+          const txtEl = document.getElementById('olderTurnsCountText');
+          if (txtEl) txtEl.textContent = `尚有前序 ${renderedStartIdx} 步歷史對話未展開`;
+        }
+      };
+
+      document.getElementById('loadMoreTurnsBtn')?.addEventListener('click', () => prependOlderSlice(100));
+      document.getElementById('loadAllTurnsBtn')?.addEventListener('click', () => prependOlderSlice(renderedStartIdx));
+    } catch (err) {
+      detailPaneEl.innerHTML = `<div class="empty-state" style="color:var(--err)">載入合併對話失敗：${escapeHTML(err.message)}</div>`;
+    }
+  }
+
+  async function appendLiveSessionSteps(sessionId) {
+    if (liveAppendInFlight) return;
+    liveAppendInFlight = true;
+    try {
+      const updated = await requestSessionData(sessionId);
+      if (selectedSessionId !== sessionId || viewMode !== 'merged') return;
+      const scrollEl = document.getElementById('sessionScroll');
+      const tlContainer = document.getElementById('timelineContainer');
+      if (!scrollEl || !tlContainer) return;
+
+      const wasNearBottom = (scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight) < 200;
+      const oldLen = renderedEndIdx;
+      const newTl = updated.timeline || [];
+      activeSessionDetail = updated;
+
+      // Update header summary counters
+      const stepChip = document.getElementById('sessStepChip');
+      if (stepChip) stepChip.textContent = `${updated.stepCount || 0} 步請求${updated.raterCount ? ` · 🛡️ ${updated.raterCount} 次審查` : ''}`;
+      const timeChip = document.getElementById('sessTimeChip');
+      if (timeChip) timeChip.textContent = `${fmtTime(updated.startedAt)} ➔ ${fmtTimeOnly(updated.timestamp)}`;
+      const durChip = document.getElementById('sessDurChip');
+      if (durChip) durChip.textContent = fmtDur(updated.totalDurationMs);
+      const tokChip = document.getElementById('sessTokChip');
+      if (tokChip) tokChip.textContent = `${fmtTokens(updated.latestUsage?.promptTokens || 0)} / 累計產出 ${fmtTokens(updated.totalGenTokens || 0)}`;
+
+      if (newTl.length > oldLen) {
+        const addedHTML = newTl.slice(oldLen)
+          .map((ent, offset) => renderTimelineEntryHTML(ent, oldLen + offset))
+          .join('');
+        tlContainer.insertAdjacentHTML('beforeend', addedHTML);
+        renderedEndIdx = newTl.length;
+        bindTimelineInteractiveControls(tlContainer);
+
+        if (wasNearBottom) {
+          scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: 'smooth' });
+        } else if (!document.getElementById('liveNewToastBtn')) {
+          const toast = document.createElement('button');
+          toast.id = 'liveNewToastBtn';
+          toast.type = 'button';
+          toast.className = 'btn active live-new-toast';
+          toast.textContent = '⬇️ 有新接續對話已補進底部（點擊查看）';
+          toast.addEventListener('click', () => {
+            scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: 'smooth' });
+            toast.remove();
+          });
+          scrollEl.appendChild(toast);
+        }
+      }
+    } catch (_) {
+    } finally {
+      liveAppendInFlight = false;
+    }
+  }
+
+  function renderTurnItem(t, idx) {
+    const isUser = t.role === 'user' || t.role === 'tool';
+    const roleLabel = t.role === 'tool' ? `🔧 工具回傳 (#${idx + 1})` : (isUser ? `👤 使用者 (#${idx + 1})` : `🤖 模型回覆 (#${idx + 1})`);
+    const cls = isUser ? 'msg-user' : 'msg-model';
+    const thoughtHTML = t.thoughts ? `
+      <details class="acc-inner">
+        <summary>💭 思考過程 (${t.thoughts.length} 字)</summary>
+        <div class="acc-body"><div class="thought-box">${escapeHTML(t.thoughts)}</div></div>
+      </details>` : '';
+    const bodyText = t.text ? renderMarkdown(t.text) : '';
+    const actionBtns = t.text ? `
+      <div style="display:flex;gap:6px;">
+        <button class="btn toggle-raw-md-btn" type="button" title="切換 Markdown 渲染 / 純文字原始碼">&lt;/&gt; 原始碼</button>
+        <button class="btn copy-hist-btn" data-hist-idx="${idx}" type="button">📋 複製純 Markdown</button>
+      </div>` : '';
+    return `
+      <div class="msg-card ${cls}">
+        <div class="msg-head">
+          <span>${roleLabel}</span>
+          ${actionBtns}
+        </div>
+        <div class="msg-body">
+          ${thoughtHTML}
+          ${renderToolCalls(t.toolCalls)}
+          ${renderToolResults(t.toolResults)}
+          ${bodyText}
+        </div>
+      </div>`;
+  }
+
+  async function selectLog(id) {
+    selectedId = id;
+    unreadNewIds.delete(id);
+    reqListEl.querySelectorAll('.req-item[data-id]').forEach(el => {
+      const isMatch = el.dataset.id === id;
+      el.classList.toggle('selected', isMatch);
+      if (isMatch) el.querySelector('.badge-new')?.remove();
+    });
+    detailPaneEl.innerHTML = '<div class="empty-state">解析對話紀錄中...</div>';
+    try {
+      const d = await requestDetailData(id);
+      if (selectedId !== id || viewMode !== 'raw') return;
+
+      const modelInfo = d.servedModel && d.servedModel !== d.model
+        ? `${d.model} ➔ ${d.servedModel}`
+        : (d.model || '-');
+
+      const originBanner = (!d.latestUserText && d.originUserPrompt)
+        ? `<div style="margin-bottom:10px;padding:8px 12px;border-radius:7px;background:var(--accent-soft);font-size:12.5px;">
+             <strong>📌 所屬任務原始提問：</strong> ${escapeHTML(d.originUserPrompt)}
+           </div>`
+        : '';
+
+      const userPromptBody = d.latestUserText
+        ? renderMarkdown(d.latestUserText)
+        : (d.latestToolResults?.length ? '<span style="color:var(--text-muted);font-size:12.5px;">（此步驟為 Agent 自動回傳工具執行結果給模型繼續推理）</span>' : '<span style="color:var(--text-muted)">（無文字內容）</span>');
+
+      const thoughtAcc = d.responseThoughts ? `
+        <details class="acc-inner">
+          <summary>💭 模型思考過程 Thinking${d.usage?.thoughtTokens ? `（${d.usage.thoughtTokens} tokens）` : ''}</summary>
+          <div class="acc-body"><div class="thought-box">${escapeHTML(d.responseThoughts)}</div></div>
+        </details>` : '';
+
+      const errBox = d.errorMessage ? `
+        <div class="msg-card msg-err" style="margin-bottom:12px;">
+          <div class="msg-head" style="color:var(--err)">❌ 錯誤訊息 (HTTP ${d.status || 'Error'})</div>
+          <div class="msg-body"><pre class="plain-prompt">${escapeHTML(d.errorMessage)}</pre></div>
+        </div>` : '';
+
+      const historyAcc = (d.historyTurns && d.historyTurns.length > 0) ? `
+        <details class="acc">
+          <summary>📜 展開前序多輪對話歷史（共 ${d.historyTurns.length} 輪上下文）</summary>
+          <div class="acc-body">
+            <div class="hist-list">
+              ${d.historyTurns.map((t, i) => renderTurnItem(t, i)).join('')}
+            </div>
+          </div>
+        </details>` : '';
+
+      const sysAndToolsAcc = (d.systemPrompt || (d.declaredTools && d.declaredTools.length > 0)) ? `
+        <details class="acc">
+          <summary>⚙️ System Prompt、HTTP Headers 與工具宣告（${(d.declaredTools || []).length} 個工具）</summary>
+          <div class="acc-body">
+            ${d.declaredTools?.length ? `<div style="margin-bottom:10px;"><strong>可用工具：</strong> ${d.declaredTools.map(t => `<code>${escapeHTML(t)}</code>`).join(' ')}</div>` : ''}
+            ${d.headers ? `<details class="acc-inner"><summary>HTTP Request Headers</summary><div class="acc-body"><pre class="tool-pre">${escapeHTML(JSON.stringify(d.headers, null, 2))}</pre></div></details>` : ''}
+            ${d.systemPrompt ? `<details class="acc-inner"><summary>System Instruction (${d.systemPrompt.length} 字)</summary><div class="acc-body"><pre class="tool-pre">${escapeHTML(d.systemPrompt)}</pre></div></details>` : ''}
+          </div>
+        </details>` : '';
+
+      detailPaneEl.innerHTML = `
+        <header class="detail-header">
+          <div class="meta-chips">
+            <span class="meta-chip">ID: <strong>${escapeHTML(d.shortId)}</strong></span>
+            <span class="meta-chip">時間: <strong>${escapeHTML(fmtTime(d.timestamp))}</strong></span>
+            <span class="meta-chip">來源 IP: <strong>${escapeHTML(d.clientIp || '本機/未知')}</strong></span>
+            <span class="meta-chip">API Key: <strong>${escapeHTML(d.apiKey || '-')}</strong></span>
+            <span class="meta-chip">模型: <strong>${escapeHTML(modelInfo)}${d.thinkingLevel ? ` (${escapeHTML(d.thinkingLevel)})` : ''}</strong></span>
+            ${d.accountLabel ? `<span class="meta-chip">轉發帳號: <strong>${escapeHTML(d.accountLabel)}</strong></span>` : ''}
+            <span class="meta-chip">耗時: <strong>${fmtDur(d.durationMs)}</strong></span>
+            <span class="meta-chip">Tokens: <strong>輸入 ${d.usage?.promptTokens || 0} / 思考 ${d.usage?.thoughtTokens || 0} / 輸出 ${d.usage?.completionTokens || 0}</strong></span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button id="openRawBtn" class="btn" type="button">📄 原始 Raw 日誌</button>
+          </div>
+        </header>
+        <div class="detail-scroll">
+          <section class="msg-card msg-user">
+            <div class="msg-head">
+              <span>👤 發送端 Request（本輪提問 / 輸入）</span>
+              <div style="display:flex;gap:6px;">
+                <button class="btn toggle-raw-md-btn" type="button" title="切換 Markdown 渲染 / 純文字原始碼">&lt;/&gt; 原始碼</button>
+                <button class="btn copy-btn" data-copy="req" type="button">📋 複製純 Markdown</button>
+              </div>
+            </div>
+            <div class="msg-body">
+              ${originBanner}
+              ${userPromptBody}
+              ${renderToolResults(d.latestToolResults)}
+            </div>
+          </section>
+
+          ${errBox}
+
+          <section class="msg-card msg-model">
+            <div class="msg-head">
+              <span>🤖 模型回覆 Response</span>
+              <div style="display:flex;gap:6px;">
+                <button class="btn toggle-raw-md-btn" type="button" title="切換 Markdown 渲染 / 純文字原始碼">&lt;/&gt; 原始碼</button>
+                <button class="btn copy-btn" data-copy="resp" type="button">📋 複製純 Markdown</button>
+              </div>
+            </div>
+            <div class="msg-body">
+              ${thoughtAcc}
+              ${renderToolCalls(d.responseToolCalls)}
+              ${renderMarkdown(d.responseText)}
+            </div>
+          </section>
+
+          ${historyAcc}
+          ${sysAndToolsAcc}
+        </div>
+      `;
+
+      detailPaneEl.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const txt = btn.dataset.copy === 'req' ? (d.latestUserText || d.originUserPrompt || '') : (d.responseText || d.errorMessage || '');
+          if (await copyTextToClipboard(txt)) flashCopied(btn);
+        });
+      });
+
+      detailPaneEl.querySelectorAll('.copy-hist-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idx = Number(btn.dataset.histIdx);
+          const turn = (d.historyTurns || [])[idx];
+          if (turn?.text && await copyTextToClipboard(turn.text)) flashCopied(btn);
+        });
+      });
+
+      detailPaneEl.querySelectorAll('.copy-code-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const code = decodeURIComponent(btn.dataset.code || '');
+          if (await copyTextToClipboard(code)) flashCopied(btn, '✓ 已複製');
+        });
+      });
+
+      detailPaneEl.querySelectorAll('.toggle-raw-md-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const card = btn.closest('.msg-card');
+          if (!card) return;
+          const isRaw = card.classList.toggle('show-raw-md');
+          btn.classList.toggle('active', isRaw);
+          btn.textContent = isRaw ? '👁️ 渲染預覽' : '</> 原始碼';
+        });
+      });
+
+      document.getElementById('openRawBtn')?.addEventListener('click', () => openRawModal(id, false));
+    } catch (err) {
+      detailPaneEl.innerHTML = `<div class="empty-state" style="color:var(--err)">載入明細失敗：${escapeHTML(err.message)}</div>`;
+    }
+  }
+
+  async function openRawModal(id, full) {
+    currentRawModalLogId = id;
+    document.getElementById('rawDialogTitle').textContent = `原始日誌：${id}.log`;
+    rawPre.textContent = '載入中...';
+    if (!rawDialog.open) rawDialog.showModal();
+    try {
+      const res = await apiGet('raw', { id, full: full ? '1' : '0' });
+      rawPre.textContent = await res.text();
+    } catch (err) {
+      rawPre.textContent = '讀取失敗：' + err.message;
+    }
+  }
+
+  document.getElementById('loadFullRawBtn').addEventListener('click', () => {
+    const target = currentRawModalLogId || selectedId || activeSessionDetail?.latestLogId;
+    if (target) openRawModal(target, true);
+  });
+  document.getElementById('closeRawBtn').addEventListener('click', () => rawDialog.close());
+  rawDialog.addEventListener('click', e => {
+    if (e.target === rawDialog) rawDialog.close();
+  });
+
+  // Guard against browser autofill stuffing values into searchInput on load
+  searchInput.value = '';
+  const unlockSearch = () => searchInput.removeAttribute('readonly');
+  searchInput.addEventListener('pointerdown', unlockSearch, { once: true });
+  searchInput.addEventListener('focus', unlockSearch, { once: true });
+
+  let debounceTimer;
+  searchInput.addEventListener('input', () => {
+    if (searchInput.hasAttribute('readonly')) {
+      searchInput.value = '';
+      return;
+    }
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => syncList(false), 240);
+  });
+  [keyFilter, modelFilter, statusFilter].forEach(el => el.addEventListener('change', () => syncList(false)));
+  document.getElementById('refreshBtn').addEventListener('click', () => syncList(false));
+
+  const autoBtn = document.getElementById('autoBtn');
+  function updateWSBadge() {
+    if (!autoRefresh) {
+      autoBtn.textContent = '⏸ 已暫停';
+      autoBtn.classList.remove('active');
+    } else if (wsReady) {
+      autoBtn.textContent = '🟢 即時 (WS)';
+      autoBtn.classList.add('active');
+    } else {
+      autoBtn.textContent = '🟡 HTTP 備援';
+      autoBtn.classList.add('active');
+    }
+  }
+
+  autoBtn.addEventListener('click', () => {
+    autoRefresh = !autoRefresh;
+    updateWSBadge();
+    if (autoRefresh) {
+      if (wsReady) syncList(false);
+      else connectWebSocket();
+    }
+  });
+
+  function startFallbackPolling() {
+    if (wsFallbackPollTimer) return;
+    wsFallbackPollTimer = setInterval(() => {
+      if (autoRefresh && !wsReady && !document.hidden) fetchListHTTP(false);
+    }, 12000);
+  }
+
+  function stopFallbackPolling() {
+    if (wsFallbackPollTimer) {
+      clearInterval(wsFallbackPollTimer);
+      wsFallbackPollTimer = null;
+    }
+  }
+
+  async function openWSWithEndpoints(urls) {
+    for (const url of urls) {
+      try {
+        const sock = await new Promise((resolve, reject) => {
+          const s = new WebSocket(url);
+          const t = setTimeout(() => { try { s.close(); } catch (_) {} reject(new Error('timeout')); }, 3500);
+          s.onopen = () => { clearTimeout(t); resolve(s); };
+          s.onerror = () => { clearTimeout(t); reject(new Error('ws error')); };
+        });
+        return sock;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  async function connectWebSocket() {
+    clearTimeout(wsReconnectTimer);
+    if (wsConn) {
+      try { wsConn.onclose = null; wsConn.close(); } catch (_) {}
+      wsConn = null;
+    }
+    wsReady = false;
+
+    try {
+      const tkRes = await apiRequest('POST', 'ws-ticket');
+      const { ticket, wsPort } = await tkRes.json();
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const candidates = [`${proto}//${location.host}/ws/request-viewer?ticket=${encodeURIComponent(ticket)}`];
+      if (wsPort && location.protocol === 'http:') {
+        // Direct localhost fallback need a fresh single-use ticket if first failed, handled below
+        candidates.push(`__DIRECT__:${wsPort}`);
+      }
+
+      let sock = await openWSWithEndpoints([candidates[0]]);
+      if (!sock && candidates[1]) {
+        const tkRes2 = await apiRequest('POST', 'ws-ticket');
+        const { ticket: tk2 } = await tkRes2.json();
+        sock = await openWSWithEndpoints([`ws://${location.hostname}:${wsPort}/ws?ticket=${encodeURIComponent(tk2)}`]);
+      }
+
+      if (!sock) {
+        updateWSBadge();
+        await fetchListHTTP(true);
+        startFallbackPolling();
+        return;
+      }
+
+      wsConn = sock;
+      wsReady = true;
+      stopFallbackPolling();
+      updateWSBadge();
+
+      let firstSnapshot = !(selectedId || selectedSessionId);
+      sock.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'snapshot' && msg.data) {
+            renderListData(msg.data, firstSnapshot);
+            firstSnapshot = false;
+          } else if (msg.type === 'log_added' && msg.item) {
+            if (!autoRefresh) {
+              if (msg.item.id && msg.item.id !== selectedId) unreadNewIds.add(msg.item.id);
+              if (msg.session?.sessionId && msg.session.sessionId !== selectedSessionId) unreadNewSessions.add(msg.session.sessionId);
+              return;
+            }
+            handleLiveLogAdded(msg);
+          } else if ((msg.type === 'detail' || msg.type === 'session') && msg.reqId) {
+            const p = pendingDetailReqs.get(msg.reqId);
+            if (p) { clearTimeout(p.timer); pendingDetailReqs.delete(msg.reqId); p.resolve(msg.data); }
+          } else if (msg.type === 'detail_error' && msg.reqId) {
+            const p = pendingDetailReqs.get(msg.reqId);
+            if (p) { clearTimeout(p.timer); pendingDetailReqs.delete(msg.reqId); p.reject(new Error(msg.message || 'Not found')); }
+          }
+        } catch (_) {}
+      };
+
+      sock.onclose = () => {
+        wsReady = false;
+        if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
+        updateWSBadge();
+        startFallbackPolling();
+        wsReconnectTimer = setTimeout(() => {
+          if (autoRefresh) connectWebSocket();
+        }, 4000);
+      };
+
+      wsPingTimer = setInterval(() => {
+        if (wsConn && wsConn.readyState === WebSocket.OPEN) {
+          wsConn.send(JSON.stringify({ type: 'ping' }));
+        }
+      }, 25000);
+
+      sock.send(JSON.stringify({ type: 'subscribe', filter: currentFilterObj() }));
+    } catch (err) {
+      updateWSBadge();
+      fetchListHTTP(true);
+      startFallbackPolling();
+    }
+  }
+
+  // Update relative timestamps locally without network requests
+  setInterval(() => {
+    if (!document.hidden) refreshVisibleRelativeTimes();
+  }, 10000);
+
+  connectWebSocket();
+})();
+</script>
+</body>
+</html>
