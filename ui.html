@@ -860,7 +860,6 @@
           <span id="totalBadge" class="count-pill">0</span>
         </div>
         <div style="display:flex;gap:4px;">
-          <button id="langBtn" class="btn" type="button" title="Switch language / 切換語言" style="padding:5px 7px;">🌐</button>
           <button id="toggleDaysBtn" class="btn" type="button" title="全部展開或收合各日期分組">📂 全開</button>
           <button id="autoBtn" class="btn active" type="button" title="WebSocket 雙向即時推送連線狀態（點擊可暫停/恢復即時補進）">🟡 連線中</button>
           <button id="refreshBtn" class="btn" type="button" title="立即重新同步">↻</button>
@@ -1363,17 +1362,15 @@
     return '';
   }
 
-  function detectInitialLang() {
+  function detectSystemLang() {
     try {
-      const own = normalizeLang(localStorage.getItem('cpa-rv-lang'));
-      if (own) return own;
       const cpaLang = normalizeLang(localStorage.getItem('cli-proxy-language'));
       if (cpaLang) return cpaLang;
     } catch (_) {}
     return normalizeLang(navigator.language) || 'en';
   }
 
-  let currentLang = detectInitialLang();
+  let currentLang = detectSystemLang();
 
   function t(key, vars = null) {
     const dict = I18N[currentLang] || I18N.en;
@@ -1400,8 +1397,6 @@
     setTxt('q7dLabel', 'q7dLabel');
     setTxt('loadFullRawBtn', 'loadFullRaw');
     setTxt('closeRawBtn', 'closeEsc');
-    const langBtnEl = document.getElementById('langBtn');
-    if (langBtnEl) langBtnEl.textContent = `🌐 ${t('langShort')}`;
     const mgmtIn = document.getElementById('mgmtKeyInput');
     if (mgmtIn) mgmtIn.placeholder = t('authPlaceholder');
     const sIn = document.getElementById('searchInput');
@@ -1428,20 +1423,25 @@
     if (mfOpt0) mfOpt0.textContent = t('allModels');
   }
 
+  function syncSystemLang() {
+    const next = detectSystemLang();
+    if (next && next !== currentLang) {
+      currentLang = next;
+      if (typeof rerenderAllForLang === 'function') rerenderAllForLang();
+    }
+  }
+
   window.addEventListener('storage', (e) => {
     syncTheme();
-    if (e.key === 'cli-proxy-language') {
-      try {
-        if (!localStorage.getItem('cpa-rv-lang')) {
-          const next = normalizeLang(e.newValue);
-          if (next && next !== currentLang) {
-            currentLang = next;
-            rerenderAllForLang();
-          }
-        }
-      } catch (_) {}
-    }
+    if (!e.key || e.key === 'cli-proxy-language') syncSystemLang();
   });
+  window.addEventListener('focus', () => { syncTheme(); syncSystemLang(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { syncTheme(); syncSystemLang(); }
+  });
+  setInterval(() => {
+    if (!document.hidden) { syncTheme(); syncSystemLang(); }
+  }, 1500);
 
   // Auto-read Management Key from same-origin CPA Management Center localStorage ('cli-proxy-auth')
   function deobfuscateCPAMC(val) {
@@ -2976,14 +2976,6 @@
       selectLog(selectedId);
     }
   }
-
-  const LANG_ORDER = ['zh-TW', 'zh-CN', 'en'];
-  document.getElementById('langBtn')?.addEventListener('click', () => {
-    const idx = LANG_ORDER.indexOf(currentLang);
-    currentLang = LANG_ORDER[(idx + 1) % LANG_ORDER.length];
-    try { localStorage.setItem('cpa-rv-lang', currentLang); } catch (_) {}
-    rerenderAllForLang();
-  });
 
   autoBtn.addEventListener('click', () => {
     autoRefresh = !autoRefresh;

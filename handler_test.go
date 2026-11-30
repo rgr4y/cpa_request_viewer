@@ -87,8 +87,11 @@ func TestPluginRPCMethods(t *testing.T) {
 	if !strings.Contains(uiHTML, `id="mergeModeBtn"`) || !strings.Contains(uiHTML, "safety-inline") || !strings.Contains(uiHTML, "get_session") || !strings.Contains(uiHTML, "unreadNewSessions") {
 		t.Errorf("UI must support merged session mode toggle, inline safety check folding, get_session WS RPC, and session unread badges")
 	}
-	if !strings.Contains(uiHTML, "cli-proxy-language") || !strings.Contains(uiHTML, `id="langBtn"`) || !strings.Contains(uiHTML, `'zh-CN'`) || !strings.Contains(uiHTML, `'zh-TW'`) {
+	if !strings.Contains(uiHTML, "cli-proxy-language") || !strings.Contains(uiHTML, `'zh-CN'`) || !strings.Contains(uiHTML, `'zh-TW'`) {
 		t.Errorf("UI must support en / zh-TW / zh-CN i18n synced with cli-proxy-language")
+	}
+	if strings.Contains(uiHTML, `id="langBtn"`) || strings.Contains(uiHTML, "cpa-rv-lang") {
+		t.Errorf("UI must follow CLIProxyAPI system language without an independent language switcher")
 	}
 
 	// 4. management.handle /logs & /detail
