@@ -34,6 +34,12 @@ jobs:
             goarch: amd64
             ext: .dll
             runner: windows-latest
+          - goos: windows
+            goarch: arm64
+            ext: .dll
+            runner: ubuntu-latest
+            cc: aarch64-w64-mingw32-gcc
+            cross_windows_arm64: true
 
     runs-on: ${{ matrix.runner }}
     steps:
@@ -44,14 +50,24 @@ jobs:
           go-version: "1.24"
 
       - name: Ensure MinGW-w64 gcc on Windows
-        if: matrix.goos == 'windows'
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           if (Test-Path "C:\msys64\mingw64\bin\gcc.exe") {
             echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
 
+      - name: Install llvm-mingw for Windows ARM64 CGO
+        if: matrix.cross_windows_arm64
+        shell: bash
+        run: |
+          curl -fsSL "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz" -o /tmp/llvm-mingw.tar.xz
+          tar -xf /tmp/llvm-mingw.tar.xz -C /tmp
+          echo "/tmp/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin" >> "$GITHUB_PATH"
+          /tmp/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin/aarch64-w64-mingw32-gcc --version
+
       - name: Run unit tests
+        if: ${{ !matrix.cross_windows_arm64 }}
         run: go test -v ./...
 
       - name: Build & package c-shared plugin library
@@ -60,6 +76,7 @@ jobs:
           CGO_ENABLED: "1"
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          CC: ${{ matrix.cc }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           LIB_NAME="request-viewer${{ matrix.ext }}"
@@ -69,9 +86,10 @@ jobs:
             -ldflags "-s -w -X main.pluginVersion=${VERSION}" \
             -o "dist/stage/${LIB_NAME}" .
           rm -f "dist/stage/request-viewer.h"
-          if [ "${{ matrix.goos }}" = "windows" ]; then
+          if [ "${{ runner.os }}" = "Windows" ]; then
             powershell -Command "Compress-Archive -Path 'dist/stage/${LIB_NAME}' -DestinationPath 'dist/${ZIP_NAME}'"
           else
+            file "dist/stage/${LIB_NAME}" || true
             (cd dist/stage && zip -9 "../${ZIP_NAME}" "${LIB_NAME}")
           fi
           ls -lh "dist/${ZIP_NAME}"
