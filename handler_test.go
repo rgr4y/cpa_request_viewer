@@ -99,7 +99,10 @@ func TestPluginRPCMethods(t *testing.T) {
 	if !strings.Contains(uiHTML, "auth-files") || !strings.Contains(uiHTML, "'api-call'") || !strings.Contains(uiHTML, "retrieveUserQuotaSummary") {
 		t.Errorf("UI must support live per-account OAuth quota fetching via CLIProxyAPI management APIs")
 	}
-	for _, removedID := range []string{`id="toggleDaysBtn"`, `id="mergeModeBtn"`, `id="rawModeBtn"`} {
+	if !strings.Contains(uiHTML, `id="dateFilter"`) || !strings.Contains(uiHTML, `id="loadMoreLogsBtn"`) {
+		t.Errorf("UI must include date filter and load more pagination button")
+	}
+	for _, removedID := range []string{`id="toggleDaysBtn"`, `id="mergeModeBtn"`, `id="rawModeBtn"`, `id="totalBadge"`} {
 		if strings.Contains(uiHTML, removedID) {
 			t.Errorf("UI must not include removed control %s", removedID)
 		}

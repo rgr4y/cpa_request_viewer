@@ -336,14 +336,16 @@ func (h *wsHub) onFSChange(logsDir string) {
 			}
 
 			payload := map[string]any{
-				"type":         "log_added",
-				"item":         sum,
-				"rawMatched":   rawMatch,
-				"total":        listResp.Total,
-				"sessionTotal": listResp.SessionTotal,
-				"apiKeys":      listResp.APIKeys,
-				"models":       listResp.Models,
-				"quota":        listResp.Quota,
+				"type":           "log_added",
+				"item":           sum,
+				"rawMatched":     rawMatch,
+				"total":          listResp.Total,
+				"sessionTotal":   listResp.SessionTotal,
+				"hasMore":        listResp.HasMore,
+				"apiKeys":        listResp.APIKeys,
+				"models":         listResp.Models,
+				"availableDates": listResp.AvailableDates,
+				"quota":          listResp.Quota,
 			}
 			if matchedSession != nil {
 				payload["session"] = matchedSession
@@ -354,6 +356,17 @@ func (h *wsHub) onFSChange(logsDir string) {
 }
 
 func matchesFilter(sum LogSummary, filter LogFilter) bool {
+	if filter.Date != "" && filter.Date != "all" {
+		sumDate := ""
+		if len(sum.Timestamp) >= 10 {
+			sumDate = sum.Timestamp[:10]
+		} else if m := reFilenameDate.FindStringSubmatch(sum.ID); len(m) == 2 {
+			sumDate = m[1]
+		}
+		if sumDate != "" && sumDate != filter.Date {
+			return false
+		}
+	}
 	if filter.APIKey != "" && filter.APIKey != "all" && sum.APIKey != filter.APIKey {
 		return false
 	}

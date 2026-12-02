@@ -139,8 +139,17 @@
   }
   .filters-row {
     display: grid;
-    grid-template-columns: 1fr 1fr 82px;
+    grid-template-columns: 1fr 1fr;
     gap: 6px;
+  }
+  .load-more-wrap {
+    padding: 8px 2px 4px;
+  }
+  .load-more-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 8px 12px;
+    font-weight: 600;
   }
   .btn {
     padding: 5px 10px;
@@ -901,7 +910,6 @@
       <div class="toolbar-top">
         <div class="toolbar-title">
           <span id="appTitleLabel"></span>
-          <span id="totalBadge" class="count-pill">0</span>
         </div>
         <div style="display:flex;gap:4px;">
           <button id="autoBtn" class="btn active" type="button"></button>
@@ -910,6 +918,9 @@
       </div>
       <input id="searchInput" class="search-input" type="search" name="cpa_rv_filter_query" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" data-form-type="other" readonly placeholder="">
       <div class="filters-row">
+        <select id="dateFilter" class="select-input" aria-label="Filter Date">
+          <option value="all"></option>
+        </select>
         <select id="keyFilter" class="select-input" aria-label="Filter API Key">
           <option value="all"></option>
         </select>
@@ -1003,6 +1014,8 @@
       modeMergedTitle: 'One card per manual user prompt; auto tool/system/safety steps merged inline',
       modeRawTitle: 'Show every individual HTTP API request',
       searchPlaceholder: 'Search prompts, responses, client IP, Request ID...',
+      allDates: 'All Dates',
+      loadMoreLogs: '📜 Load More (+{n})',
       allKeys: 'All API Keys',
       allModels: 'All Models',
       statusAll: 'All',
@@ -1150,6 +1163,8 @@
       modeMergedTitle: '每次手動對話發送獨立一張卡片，自動觸發的工具執行、安全審查與系統轉發訊息合併於同一卡片',
       modeRawTitle: '切換回原本逐筆獨立 HTTP API 請求列表',
       searchPlaceholder: '搜尋提問、回覆內容、來源 IP、Request ID...',
+      allDates: '全部日期',
+      loadMoreLogs: '📜 載入更多 (+{n})',
       allKeys: '全部 API Key',
       allModels: '全部模型',
       statusAll: '全部',
@@ -1297,6 +1312,8 @@
       modeMergedTitle: '每次手动对话发送独立一张卡片，自动触发的工具执行、安全审查与系统转发消息合并在同一卡片',
       modeRawTitle: '切换回逐条独立 HTTP API 请求列表',
       searchPlaceholder: '搜索提问、回复内容、来源 IP、Request ID...',
+      allDates: '全部日期',
+      loadMoreLogs: '📜 加载更多 (+{n})',
       allKeys: '全部 API Key',
       allModels: '全部模型',
       statusAll: '全部',
@@ -1503,6 +1520,8 @@
     if (emptyDet) emptyDet.textContent = t('selectPrompt');
     const listLoad = document.getElementById('listLoadingState');
     if (listLoad) listLoad.textContent = t('loading');
+    const dfOpt0 = document.querySelector('#dateFilter option[value="all"]');
+    if (dfOpt0) dfOpt0.textContent = t('allDates');
     const kfOpt0 = document.querySelector('#keyFilter option[value="all"]');
     if (kfOpt0) kfOpt0.textContent = t('allKeys');
     const mfOpt0 = document.querySelector('#modelFilter option[value="all"]');
@@ -1567,13 +1586,14 @@
   let autoRefresh = true;
   let knownKeys = new Set();
   let knownModels = new Set();
+  let knownDates = new Set();
 
   const authBar = document.getElementById('authBar');
   const mgmtKeyInput = document.getElementById('mgmtKeyInput');
   const reqListEl = document.getElementById('reqList');
   const detailPaneEl = document.getElementById('detailPane');
-  const totalBadgeEl = document.getElementById('totalBadge');
   const searchInput = document.getElementById('searchInput');
+  const dateFilter = document.getElementById('dateFilter');
   const keyFilter = document.getElementById('keyFilter');
   const modelFilter = document.getElementById('modelFilter');
   const statusFilter = document.getElementById('statusFilter');
@@ -2145,19 +2165,25 @@
     });
   }
 
-  function populateSelectOptions(selectEl, values, defaultLabel, setStore) {
+  function populateSelectOptions(selectEl, values, defaultLabel, setStore, desc = false) {
     let changed = false;
     values.forEach(v => { if (v && !setStore.has(v)) { setStore.add(v); changed = true; } });
     if (!changed) return;
     const cur = selectEl.value;
+    const sorted = Array.from(setStore).sort();
+    if (desc) sorted.reverse();
     selectEl.innerHTML = `<option value="all">${defaultLabel}</option>` +
-      Array.from(setStore).sort().map(v => `<option value="${escapeHTML(v)}">${escapeHTML(v)}</option>`).join('');
+      sorted.map(v => `<option value="${escapeHTML(v)}">${escapeHTML(v)}</option>`).join('');
     if (Array.from(setStore).includes(cur)) selectEl.value = cur;
   }
 
   // Track which day groups are expanded across auto-refreshes
   const openDays = new Map();
   let initializedDays = false;
+
+  const PAGE_STEP = 50;
+  let pageLimit = PAGE_STEP;
+  let hasMoreLogs = false;
 
   const viewMode = 'merged';
   let selectedSessionId = '';
@@ -2184,17 +2210,16 @@
   let reqSeq = 0;
   const pendingDetailReqs = new Map();
 
-  function updateModeTabCounts() {
-    totalBadgeEl.textContent = sessionTotalCount;
-  }
+  function updateModeTabCounts() {}
 
   function currentFilterObj() {
     return {
+      date: dateFilter.value,
       apiKey: keyFilter.value,
       model: modelFilter.value,
       status: statusFilter.value,
       search: searchInput.value.trim(),
-      limit: 400
+      limit: pageLimit
     };
   }
 
@@ -2341,17 +2366,19 @@
 
     if (msg.rawMatched !== false) {
       const filtered = currentItems.filter(x => x.id !== item.id);
-      currentItems = [item, ...filtered].slice(0, 400);
+      currentItems = [item, ...filtered].slice(0, pageLimit);
     }
     rawTotalCount = msg.total ?? currentItems.length;
 
     if (msg.session && msg.session.sessionId) {
       const otherSess = currentSessions.filter(s => s.sessionId !== msg.session.sessionId);
-      currentSessions = [msg.session, ...otherSess].slice(0, 400);
+      currentSessions = [msg.session, ...otherSess].slice(0, pageLimit);
     }
     sessionTotalCount = msg.sessionTotal ?? currentSessions.length;
+    if (typeof msg.hasMore === 'boolean') hasMoreLogs = msg.hasMore;
 
     updateModeTabCounts();
+    if (msg.availableDates) populateSelectOptions(dateFilter, msg.availableDates, t('allDates'), knownDates, true);
     populateSelectOptions(keyFilter, msg.apiKeys || [], t('allKeys'), knownKeys);
     populateSelectOptions(modelFilter, msg.models || [], t('allModels'), knownModels);
     if (msg.quota) renderQuotaPanel(msg.quota);
@@ -2528,9 +2555,20 @@
             ${cardsHTML}
           </div>
         </details>`;
-    }).join('');
+    }).join('') + (hasMoreLogs && pageLimit < 1000 ? `
+      <div class="load-more-wrap">
+        <button id="loadMoreLogsBtn" class="btn load-more-btn" type="button">${escapeHTML(t('loadMoreLogs', { n: PAGE_STEP }))}</button>
+      </div>` : '');
 
     reqListEl.scrollTop = prevScroll;
+
+    document.getElementById('loadMoreLogsBtn')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = t('loading');
+      pageLimit = Math.min(1000, pageLimit + PAGE_STEP);
+      syncList(false);
+    });
 
     reqListEl.querySelectorAll('details.day-group').forEach(det => {
       det.addEventListener('toggle', () => {
@@ -2555,8 +2593,10 @@
     currentItems = data.items || [];
     currentSessions = data.sessions || [];
     sessionTotalCount = data.sessionTotal ?? currentSessions.length;
+    hasMoreLogs = Boolean(data.hasMore);
 
     updateModeTabCounts();
+    populateSelectOptions(dateFilter, data.availableDates || [], t('allDates'), knownDates, true);
     populateSelectOptions(keyFilter, data.apiKeys || [], t('allKeys'), knownKeys);
     populateSelectOptions(modelFilter, data.models || [], t('allModels'), knownModels);
     renderQuotaPanel(data.quota);
@@ -2568,6 +2608,7 @@
     try {
       const flt = currentFilterObj();
       const res = await apiGet('logs', {
+        date: flt.date,
         apiKey: flt.apiKey,
         model: flt.model,
         status: flt.status,
@@ -3274,9 +3315,12 @@
       return;
     }
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => syncList(false), 240);
+    debounceTimer = setTimeout(() => { pageLimit = PAGE_STEP; syncList(false); }, 240);
   });
-  [keyFilter, modelFilter, statusFilter].forEach(el => el.addEventListener('change', () => syncList(false)));
+  [dateFilter, keyFilter, modelFilter, statusFilter].forEach(el => el.addEventListener('change', () => {
+    pageLimit = PAGE_STEP;
+    syncList(false);
+  }));
   document.getElementById('refreshBtn').addEventListener('click', () => syncList(false));
 
   const autoBtn = document.getElementById('autoBtn');

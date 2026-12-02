@@ -254,6 +254,7 @@ func dispatchManagementHTTP(req rpcManagementReq) rpcManagementResp {
 			APIKey: req.Query.Get("apiKey"),
 			Model:  req.Query.Get("model"),
 			Status: req.Query.Get("status"),
+			Date:   req.Query.Get("date"),
 			Search: req.Query.Get("search"),
 			Limit:  limit,
 		})

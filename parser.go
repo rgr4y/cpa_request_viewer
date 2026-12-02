@@ -19,11 +19,12 @@ import (
 )
 
 type LogFilter struct {
-	APIKey string
-	Model  string
-	Status string // "", "all", "ok", "error"
-	Search string
-	Limit  int
+	APIKey string `json:"apiKey"`
+	Model  string `json:"model"`
+	Status string `json:"status"` // "", "all", "ok", "error"
+	Date   string `json:"date"`   // "", "all", or "YYYY-MM-DD"
+	Search string `json:"search"`
+	Limit  int    `json:"limit"`
 }
 
 type QuotaWindowStats struct {
@@ -52,13 +53,15 @@ type QuotaSummary struct {
 }
 
 type LogListResponse struct {
-	Items        []LogSummary     `json:"items"`
-	Total        int              `json:"total"`
-	Sessions     []SessionSummary `json:"sessions"`
-	SessionTotal int              `json:"sessionTotal"`
-	APIKeys      []string         `json:"apiKeys"`
-	Models       []string         `json:"models"`
-	Quota        QuotaSummary     `json:"quota"`
+	Items          []LogSummary     `json:"items"`
+	Total          int              `json:"total"`
+	Sessions       []SessionSummary `json:"sessions"`
+	SessionTotal   int              `json:"sessionTotal"`
+	HasMore        bool             `json:"hasMore"`
+	APIKeys        []string         `json:"apiKeys"`
+	Models         []string         `json:"models"`
+	AvailableDates []string         `json:"availableDates,omitempty"`
+	Quota          QuotaSummary     `json:"quota"`
 }
 
 type TokenUsage struct {
@@ -142,7 +145,15 @@ var (
 	reAuthLabel      = regexp.MustCompile(`label=([^,\r\n]+)`)
 	reAuthProvider   = regexp.MustCompile(`Auth:[^\r\n]*?provider=([^,\r\n]+)`)
 	reAuthType       = regexp.MustCompile(`Auth:[^\r\n]*?type=([^,\r\n\s]+)`)
+	reFilenameDate   = regexp.MustCompile(`(\d{4}-\d{2}-\d{2})T`)
 )
+
+func extractCandidateDate(id string, modTime time.Time) string {
+	if m := reFilenameDate.FindStringSubmatch(id); len(m) == 2 {
+		return m[1]
+	}
+	return modTime.Format("2006-01-02")
+}
 
 func validateLogID(id string) error {
 	id = strings.TrimSpace(id)
@@ -246,9 +257,11 @@ func ListLogSummariesAt(logsDir string, filter LogFilter, now time.Time) (*LogLi
 		path    string
 		modTime time.Time
 		size    int64
+		dateStr string
 	}
 
-	var candidates []fileCandidate
+	dateSet := make(map[string]struct{})
+	var allCandidates []fileCandidate
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
@@ -261,12 +274,39 @@ func ListLogSummariesAt(logsDir string, filter LogFilter, now time.Time) (*LogLi
 		if errInfo != nil {
 			continue
 		}
-		candidates = append(candidates, fileCandidate{
-			id:      strings.TrimSuffix(name, ".log"),
+		id := strings.TrimSuffix(name, ".log")
+		dStr := extractCandidateDate(id, info.ModTime())
+		dateSet[dStr] = struct{}{}
+		allCandidates = append(allCandidates, fileCandidate{
+			id:      id,
 			path:    filepath.Join(logsDir, name),
 			modTime: info.ModTime(),
 			size:    info.Size(),
+			dateStr: dStr,
 		})
+	}
+
+	availableDates := make([]string, 0, len(dateSet))
+	for d := range dateSet {
+		availableDates = append(availableDates, d)
+	}
+	sort.Slice(availableDates, func(i, j int) bool {
+		return availableDates[i] > availableDates[j]
+	})
+
+	targetDate := strings.TrimSpace(filter.Date)
+	if targetDate == "all" {
+		targetDate = ""
+	}
+	var candidates []fileCandidate
+	if targetDate != "" {
+		for _, c := range allCandidates {
+			if c.dateStr == targetDate {
+				candidates = append(candidates, c)
+			}
+		}
+	} else {
+		candidates = allCandidates
 	}
 
 	sort.Slice(candidates, func(i, j int) bool {
@@ -275,7 +315,7 @@ func ListLogSummariesAt(logsDir string, filter LogFilter, now time.Time) (*LogLi
 
 	limit := filter.Limit
 	if limit <= 0 {
-		limit = 300
+		limit = 50
 	}
 	if limit > 1000 {
 		limit = 1000
@@ -292,9 +332,29 @@ func ListLogSummariesAt(logsDir string, filter LogFilter, now time.Time) (*LogLi
 	var allSummaries []LogSummary
 	var matched []LogSummary
 
+	hasActiveFilter := (filter.APIKey != "" && filter.APIKey != "all") ||
+		(filter.Model != "" && filter.Model != "all") ||
+		(filter.Status != "" && filter.Status != "all") ||
+		strings.TrimSpace(filter.Search) != ""
+
+	scanCap := limit * 6
+	if scanCap < 300 {
+		scanCap = 300
+	}
+	if hasActiveFilter || targetDate != "" {
+		if scanCap < 1500 {
+			scanCap = 1500
+		}
+	}
+	if scanCap > 5000 {
+		scanCap = 5000
+	}
+
 	maxScan := len(candidates)
-	if maxScan > 5000 {
-		maxScan = 5000
+	truncatedByScan := false
+	if maxScan > scanCap {
+		maxScan = scanCap
+		truncatedByScan = true
 	}
 
 	searchLower := strings.ToLower(strings.TrimSpace(filter.Search))
@@ -417,15 +477,18 @@ func ListLogSummariesAt(logsDir string, filter LogFilter, now time.Time) (*LogLi
 	sort.Strings(models)
 
 	sessions, sessionTotal := GroupAndFilterSessions(allSummaries, filter, limit)
+	hasMore := truncatedByScan || sessionTotal > len(sessions) || total > len(matched)
 
 	return &LogListResponse{
-		Items:        matched,
-		Total:        total,
-		Sessions:     sessions,
-		SessionTotal: sessionTotal,
-		APIKeys:      apiKeys,
-		Models:       models,
-		Quota:        quota,
+		Items:          matched,
+		Total:          total,
+		Sessions:       sessions,
+		SessionTotal:   sessionTotal,
+		HasMore:        hasMore,
+		APIKeys:        apiKeys,
+		Models:         models,
+		AvailableDates: availableDates,
+		Quota:          quota,
 	}, nil
 }
 
