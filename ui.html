@@ -1843,7 +1843,7 @@
   }
 
   async function mgmtApiCall(payload) {
-    const data = await mgmtFetchJSON('requests/api-call', {
+    const data = await mgmtFetchJSON('api-call', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
