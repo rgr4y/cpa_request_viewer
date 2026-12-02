@@ -37,6 +37,8 @@ type QuotaWindowStats struct {
 
 type AccountWindowStats struct {
 	Account  string           `json:"account"`
+	Provider string           `json:"provider,omitempty"`
+	AuthType string           `json:"authType,omitempty"`
 	Window5h QuotaWindowStats `json:"window5h"`
 	Window7d QuotaWindowStats `json:"window7d"`
 }
@@ -102,6 +104,8 @@ type LogSummary struct {
 	ClientIP        string     `json:"clientIp"`
 	UserAgent       string     `json:"userAgent,omitempty"`
 	AccountLabel    string     `json:"accountLabel,omitempty"`
+	AuthProvider    string     `json:"authProvider,omitempty"`
+	AuthType        string     `json:"authType,omitempty"`
 	SizeBytes       int64      `json:"sizeBytes"`
 	Usage           TokenUsage `json:"usage"`
 	UserPreview     string     `json:"userPreview"`
@@ -136,6 +140,8 @@ var (
 	reThinkingLevel  = regexp.MustCompile(`"thinkingLevel"\s*:\s*"([^"]+)"`)
 	reModelVersion   = regexp.MustCompile(`"modelVersion"\s*:\s*"([^"]+)"`)
 	reAuthLabel      = regexp.MustCompile(`label=([^,\r\n]+)`)
+	reAuthProvider   = regexp.MustCompile(`Auth:[^\r\n]*?provider=([^,\r\n]+)`)
+	reAuthType       = regexp.MustCompile(`Auth:[^\r\n]*?type=([^,\r\n\s]+)`)
 )
 
 func validateLogID(id string) error {
@@ -305,7 +311,7 @@ func ListLogSummariesAt(logsDir string, filter LogFilter, now time.Time) (*LogLi
 		if sum.Model != "" {
 			modelSet[sum.Model] = struct{}{}
 		}
-		if sum.AccountLabel != "" {
+		if sum.AccountLabel != "" && sum.AuthType != "api_key" {
 			accountSet[sum.AccountLabel] = struct{}{}
 		}
 		if quota.OldestLogTime == "" || (sum.Timestamp != "" && sum.Timestamp < quota.OldestLogTime) {
@@ -326,7 +332,11 @@ func ListLogSummariesAt(logsDir string, filter LogFilter, now time.Time) (*LogLi
 				reqTime = c.modTime
 			}
 			if !reqTime.Before(cutoff7d) {
-				cost := estimateRequestWeightedUSD(sum.Model, sum.ServedModel, sum.Usage)
+				isAPIKeyUpstream := sum.AuthType == "api_key"
+				cost := 0.0
+				if !isAPIKeyUpstream {
+					cost = estimateRequestWeightedUSD(sum.Model, sum.ServedModel, sum.Usage)
+				}
 				addToQuotaWindow(&quota.Window7d, sum, cost)
 				in5h := !reqTime.Before(cutoff5h)
 				if in5h {
@@ -338,8 +348,19 @@ func ListLogSummariesAt(logsDir string, filter LogFilter, now time.Time) (*LogLi
 				}
 				as, exists := accStatsMap[accName]
 				if !exists {
-					as = &AccountWindowStats{Account: accName}
+					as = &AccountWindowStats{
+						Account:  accName,
+						Provider: sum.AuthProvider,
+						AuthType: sum.AuthType,
+					}
 					accStatsMap[accName] = as
+				} else {
+					if as.Provider == "" && sum.AuthProvider != "" {
+						as.Provider = sum.AuthProvider
+					}
+					if as.AuthType == "" && sum.AuthType != "" {
+						as.AuthType = sum.AuthType
+					}
 				}
 				addToQuotaWindow(&as.Window7d, sum, cost)
 				if in5h {
@@ -518,6 +539,16 @@ func populateSummaryFromContent(sum *LogSummary, reqSearchArea string, tailArea 
 		sum.AccountLabel = strings.TrimSpace(m[1])
 	} else if m := reAuthLabel.FindStringSubmatch(tailArea); len(m) == 2 {
 		sum.AccountLabel = strings.TrimSpace(m[1])
+	}
+	if m := reAuthProvider.FindStringSubmatch(reqSearchArea); len(m) == 2 {
+		sum.AuthProvider = strings.TrimSpace(m[1])
+	} else if m := reAuthProvider.FindStringSubmatch(tailArea); len(m) == 2 {
+		sum.AuthProvider = strings.TrimSpace(m[1])
+	}
+	if m := reAuthType.FindStringSubmatch(reqSearchArea); len(m) == 2 {
+		sum.AuthType = strings.TrimSpace(m[1])
+	} else if m := reAuthType.FindStringSubmatch(tailArea); len(m) == 2 {
+		sum.AuthType = strings.TrimSpace(m[1])
 	}
 	if sum.ThinkingLevel == "" {
 		if m := reThinkingLevel.FindStringSubmatch(reqSearchArea); len(m) == 2 {
