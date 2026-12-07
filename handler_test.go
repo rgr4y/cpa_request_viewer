@@ -33,6 +33,13 @@ func TestPluginRPCMethods(t *testing.T) {
 	if !strings.Contains(string(regEnv.Result), `"schema_version":6`) {
 		t.Errorf("expected schema_version 6, got %s", string(regEnv.Result))
 	}
+	var registration rpcRegistrationResp
+	if err := json.Unmarshal(regEnv.Result, &registration); err != nil {
+		t.Fatalf("invalid registration metadata: %v", err)
+	}
+	if registration.Metadata.GitHubRepository != "https://github.com/rgr4y/cpa_request_viewer" {
+		t.Errorf("unexpected GitHub repository URL: %s", registration.Metadata.GitHubRepository)
+	}
 
 	// 2. management.register
 	mRegRaw, err := handleRPCMethod("management.register", nil)

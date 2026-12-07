@@ -71,12 +71,12 @@ plugins:
 
 ### Option 2: Prebuilt Releases
 
-Download the archive for your OS/architecture (`linux`, `darwin`, `windows` × `amd64`, `arm64`) from [GitHub Releases](https://github.com/sfhsu/cpa_request_viewer/releases), extract `request-viewer.so` (or `.dylib` / `.dll`) into your CLIProxyAPI `plugins/` directory, and restart CLIProxyAPI.
+Download the archive for your OS/architecture (`linux`, `darwin`, `windows` × `amd64`, `arm64`) from [GitHub Releases](https://github.com/rgr4y/cpa_request_viewer/releases), extract `request-viewer.so` (or `.dylib` / `.dll`) into your CLIProxyAPI `plugins/` directory, and restart CLIProxyAPI.
 
 ### Option 3: Build from Source
 
 ```bash
-git clone https://github.com/sfhsu/cpa_request_viewer.git
+git clone https://github.com/rgr4y/cpa_request_viewer.git
 cd cpa_request_viewer
 
 # Linux (.so) / macOS (.dylib) / Windows (.dll)
