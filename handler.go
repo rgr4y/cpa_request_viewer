@@ -118,7 +118,7 @@ func buildRegistration() ([]byte, error) {
 			Name:             "request-viewer",
 			Version:          pluginVersion,
 			Author:           "sfhsu",
-			GitHubRepository: "https://github.com/sfhsu/cpa_request_viewer",
+			GitHubRepository: "https://github.com/rgr4y/cpa_request_viewer",
 			Logo:             pluginLogoDataURI,
 			ConfigFields: []rpcConfigField{
 				{
